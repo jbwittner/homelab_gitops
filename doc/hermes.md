@@ -7,7 +7,7 @@
 | `clusters/bleu-kalecgos/hermes/hermes.app.yaml` | `hermes-kalecgos` : manifestes simples |
 | `clusters/bleu-kalecgos/hermes/manifests/statefulset.yaml` | 1 réplica, PVC 15 Gi `openebs-lvm` sur `/opt/data`, aucun initContainer |
 | `clusters/bleu-kalecgos/hermes/manifests/config/hermes.env` | variables non secrètes (API, dashboard, OIDC) → ConfigMap `hermes-vars` |
-| `clusters/bleu-kalecgos/hermes/manifests/externalsecret.yaml` | `secret/hermes` → Secret `hermes-env` (`API_SERVER_KEY`) |
+| `clusters/bleu-kalecgos/hermes/manifests/externalsecret.yaml` | `secret/hermes` → Secret `hermes-env` (`API_SERVER_KEY`, `GITHUB_TOKEN`) |
 | `clusters/bleu-kalecgos/hermes/manifests/httproute.yaml` | `hermes.lan.wittner.tech` → dashboard, `hermes-api.lan.wittner.tech` → API |
 | `clusters/bleu-malygos/external-services/manifests/hermes.yaml` | relais des deux hostnames vers kalecgos |
 | `clusters/bleu-malygos/authelia/manifests/config/clients.yml` | client OIDC `hermes` (public, PKCE) |
@@ -96,6 +96,29 @@ kubectl --context admin@bleu-kalecgos -n hermes delete pod hermes-0
 ```
 
 Discord : `DISCORD_BOT_TOKEN`, `DISCORD_HOME_CHANNEL`, `DISCORD_ALLOWED_USERS` (dans le secret : elle décide qui pilote l'agent ; jamais `DISCORD_ALLOW_ALL_USERS`). Champs dans `secret/hermes` **et** lignes dans `externalsecret.yaml`, dans cet ordre.
+
+## GitHub (issues)
+
+Skill amont `github` : pas de `gh` dans l'image, il passe par `curl` + `GITHUB_TOKEN`. Issues créées **à ton nom**.
+
+| Réglage du fine-grained PAT | |
+|---|---|
+| Repository access | Only select repositories |
+| Permissions | `Issues` RW, `Metadata` R ; rien d'autre (élargir seulement au besoin : `Contents`, `Pull requests`) |
+| Expiration | 90 jours ; renouveler = « Changer un secret » |
+
+Champ dans OpenBao **avant** le commit qui ajoute la ligne à `externalsecret.yaml` (sinon l'ExternalSecret échoue) :
+
+```sh
+bao kv patch secret/hermes github_token="<token>"
+```
+
+Après la réconciliation : `kubectl --context admin@bleu-kalecgos -n hermes delete pod hermes-0` (un `envFrom` ne suit pas le Secret). Vérifier depuis le pod (attendu : `200`) :
+
+```sh
+kubectl --context admin@bleu-kalecgos -n hermes exec hermes-0 -c hermes -- sh -c \
+  'curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/repos/<owner>/<repo>/issues'
+```
 
 ## Mémoire (holographic)
 
