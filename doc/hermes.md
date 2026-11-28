@@ -95,6 +95,8 @@ kubectl --context admin@bleu-kalecgos -n hermes annotate externalsecret hermes-e
 kubectl --context admin@bleu-kalecgos -n hermes delete pod hermes-0
 ```
 
+GitHub : `github_token` → `GITHUB_TOKEN`. PAT fine-grained, dépôts choisis, expiration 90 j : Issues RW, Pull requests RW, Contents RO, Metadata RO, Projects RW (sinon PAT classic `repo` + `project`). Il agit en ton nom : pas d'approbation de tes propres PR. Rotation : UI OpenBao, puis les deux dernières commandes ci-dessus.
+
 Discord : `DISCORD_BOT_TOKEN`, `DISCORD_HOME_CHANNEL`, `DISCORD_ALLOWED_USERS` (dans le secret : elle décide qui pilote l'agent ; jamais `DISCORD_ALLOW_ALL_USERS`). Champs dans `secret/hermes` **et** lignes dans `externalsecret.yaml`, dans cet ordre.
 
 ## Mémoire (holographic)
