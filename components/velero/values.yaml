@@ -3,7 +3,7 @@ upgradeCRDs: false
 
 initContainers:
   - name: velero-plugin-for-gcp
-    image: velero/velero-plugin-for-gcp:v1.14.4
+    image: velero/velero-plugin-for-gcp:v1.15.0
     volumeMounts:
       - mountPath: /target
         name: plugins
