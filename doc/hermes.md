@@ -7,7 +7,7 @@
 | `clusters/bleu-kalecgos/hermes/hermes.app.yaml` | `hermes-kalecgos` : manifestes simples |
 | `clusters/bleu-kalecgos/hermes/manifests/statefulset.yaml` | 1 réplica, PVC 15 Gi `openebs-lvm` sur `/opt/data`, aucun initContainer |
 | `clusters/bleu-kalecgos/hermes/manifests/config/hermes.env` | variables non secrètes (API, dashboard, OIDC) → ConfigMap `hermes-vars` |
-| `clusters/bleu-kalecgos/hermes/manifests/externalsecret.yaml` | `secret/hermes` → Secret `hermes-env` (`EXTERNAL_*`, voir « Secrets externes ») |
+| `clusters/bleu-kalecgos/hermes/manifests/externalsecret.yaml` | `secret/hermes` → Secret `hermes-managed`, fichier `.env` de la couche managed (voir « Secrets ») |
 | `clusters/bleu-kalecgos/hermes/manifests/httproute.yaml` | `hermes.lan.wittner.tech` → dashboard, `hermes-api.lan.wittner.tech` → API |
 | `clusters/bleu-malygos/external-services/manifests/hermes.yaml` | relais des deux hostnames vers kalecgos |
 | `clusters/bleu-malygos/authelia/manifests/config/clients.yml` | client OIDC `hermes` (public, PKCE) |
@@ -23,7 +23,7 @@
 | Dashboard | refuse de démarrer sans fournisseur d'auth sur un bind non-loopback ; ici OIDC Authelia |
 | Messagerie | un token invalide fait sortir toute la gateway (et l'API avec). Pas de messagerie voulue = variable absente, jamais de placeholder |
 | État | tout dans `/opt/data` (`config.yaml`, skills, mémoire, `auth.json`, sessions) ; seul filet : Velero. PVC neuf = vide |
-| Secrets | tout `hermes-env` est lisible par l'agent : jetons aux droits restreints seulement |
+| Secrets | tout `hermes-managed` est lisible par l'agent et vaut pour tous les profils : jetons aux droits restreints seulement |
 | PVC RWO | rollout avec coupure |
 
 ## Avant le premier sync (une fois)
@@ -126,52 +126,39 @@ Alertmanager (malygos) poste chaque notification, en JSON brut, sur la route `al
 
 Chaque notification (et chaque résolution) lance l'agent, labels et annotations dans son prompt : injection possible, `deliver: log` ne limite que la sortie. Tout le LAN joint la route : quiconque a le jeton pilote l'agent. Après le test, jeton fort (`openssl rand -hex 32`, les deux champs) ou retrait.
 
-## Secrets externes (`EXTERNAL_*`)
+## Secrets (couche managed)
 
-Hermes charge `/opt/data/.env` **par-dessus** l'environnement du pod. Le dashboard y écrit les secrets qu'on saisit (ex. Messaging → Webhook, `WEBHOOK_SECRET`) : la valeur OpenBao était masquée sans que rien ne le montre.
+Hermes charge `/opt/data/.env` **par-dessus** l'environnement du pod (doc amont : managed > `~/.hermes/.env` > environnement), et le dashboard y écrit les secrets qu'on saisit (ex. Messaging → Webhook) : un secret passé en variable d'environnement peut être masqué sans que rien ne le montre. Les secrets passent donc par la couche **managed** d'Hermes (doc amont *user-guide/managed-scope*), chargée en dernier.
 
 | Règle | |
 |---|---|
-| Nommage | tout secret venu d'OpenBao entre dans le pod en `EXTERNAL_<nom Hermes>` ; Hermes ne lit pas ce nom |
-| Mapping | `/opt/data/.env` (profil `default`) : `<nom>=${EXTERNAL_<nom>}` ; seul endroit où le nom Hermes reçoit sa valeur |
-| Dashboard | ne jamais y saisir un secret mappé : la ligne `${…}` serait remplacée par une valeur en dur |
-| Profils | un profil routé (`sre-agent`) ne voit ni l'environnement du pod ni ces références (valeur vide) : ses secrets dans son propre `.env` |
+| Où | `externalsecret.yaml` rend un fichier `.env` (`<nom Hermes>=<valeur>`) dans le Secret `hermes-managed`, monté en lecture seule sur `/etc/hermes-managed` (`HERMES_MANAGED_DIR`, dans `hermes.env`). Aucun secret en `envFrom` |
+| Priorité | une clé managed bat `/opt/data/.env` et l'environnement ; le dashboard et `hermes config set` refusent de l'écrire |
+| Valeurs | sans espace, `$`, `#` ni guillemet (jetons alphanumériques) |
+| Nouveau secret | champ dans `secret/hermes`, puis ligne `<NOM>={{ .champ }}` dans le `.env` du template et entrée `data` ; push, puis « Changer un secret » |
+| Profils | une clé managed vaut pour **tous** les profils (`sre-agent` compris) et ne se surcharge pas par profil |
 
-Mapping, une fois par PVC (et à chaque nouveau secret), puis supprimer le pod :
-
-```sh
-kubectl --context admin@bleu-kalecgos -n hermes exec -i hermes-0 -c hermes -- sh -s <<'EOF'
-cat >> /opt/data/.env <<'ENV'
-# secrets OpenBao (EXTERNAL_*, doc/hermes.md)
-API_SERVER_KEY=${EXTERNAL_API_SERVER_KEY}
-WEBHOOK_SECRET=${EXTERNAL_WEBHOOK_SECRET}
-HERMES_GITHUB_TOKEN=${EXTERNAL_HERMES_GITHUB_TOKEN}
-ENV
-chown 10000:10000 /opt/data/.env
-EOF
-```
-
-Contrôle : un nom mappé dont la ligne n'est pas une référence `${EXTERNAL_…}` = dérive (n'affiche que les noms) :
+Contrôle : clés pinées vues par Hermes, aucune redéfinie dans le PVC (noms seulement) :
 
 ```sh
 kubectl --context admin@bleu-kalecgos -n hermes exec hermes-0 -c hermes -- sh -c \
-  'grep -E "^(API_SERVER_KEY|WEBHOOK_SECRET|HERMES_GITHUB_TOKEN)=" /opt/data/.env | grep -v "=[$]{EXTERNAL_" | cut -d= -f1'
-# attendu : rien
+  '/opt/hermes/bin/hermes config show | grep -A1 "managed by"; echo "-- doublons PVC :"; grep -oE "^[A-Z_]+=" /etc/hermes-managed/.env | grep -f - /opt/data/.env | cut -d= -f1'
+# attendu : « Managed env keys: API_SERVER_KEY, HERMES_GITHUB_TOKEN, WEBHOOK_SECRET », rien après « doublons PVC : »
 ```
 
 ## Changer un secret
 
-Un `envFrom` ne suit pas le Secret : redémarrer le pod.
+Hermes ne lit le fichier managed qu'au démarrage : redémarrer le pod.
 
 ```sh
 bao kv patch secret/hermes <champ>="<valeur>"
-kubectl --context admin@bleu-kalecgos -n hermes annotate externalsecret hermes-env force-sync=$(date +%s) --overwrite
+kubectl --context admin@bleu-kalecgos -n hermes annotate externalsecret hermes-managed force-sync=$(date +%s) --overwrite
 kubectl --context admin@bleu-kalecgos -n hermes delete pod hermes-0
 ```
 
 GitHub : `github_token` → `HERMES_GITHUB_TOKEN` (Hermes retire `GITHUB_TOKEN`/`GH_TOKEN` du terminal, même en passthrough). Une fois par PVC : `terminal.env_passthrough: [HERMES_GITHUB_TOKEN]` dans `/opt/data/config.yaml` (sinon terminal et `execute_code` ne la voient pas). PAT fine-grained, dépôts choisis, expiration 90 j : Issues RW, Pull requests RW, Contents RO, Metadata RO, Projects RW (sinon PAT classic `repo` + `project`). Il agit en ton nom : pas d'approbation de tes propres PR. Rotation : UI OpenBao, puis les deux dernières commandes ci-dessus.
 
-Discord : `DISCORD_BOT_TOKEN`, `DISCORD_HOME_CHANNEL`, `DISCORD_ALLOWED_USERS` (dans le secret : elle décide qui pilote l'agent ; jamais `DISCORD_ALLOW_ALL_USERS`). Champs dans `secret/hermes` **et** lignes dans `externalsecret.yaml`, dans cet ordre.
+Discord : `DISCORD_BOT_TOKEN`, `DISCORD_HOME_CHANNEL`, `DISCORD_ALLOWED_USERS` (dans le secret : elle décide qui pilote l'agent ; jamais `DISCORD_ALLOW_ALL_USERS`). Champs dans `secret/hermes` **et** lignes dans le `.env` de `externalsecret.yaml`, dans cet ordre.
 
 ## Mémoire (holographic)
 

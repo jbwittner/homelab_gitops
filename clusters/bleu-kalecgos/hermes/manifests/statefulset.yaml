@@ -26,12 +26,10 @@ spec:
           image: nousresearch/hermes-agent:v1.0.0
           # pas de command : l'ENTRYPOINT lance s6 (supervision, dashboard, drop de privilèges)
           args: ["gateway", "run"]
-          # ordre significatif : le dernier envFrom l'emporte (le secret peut surcharger)
+          # secrets : pas ici, fichier managed (volume ci-dessous, externalsecret.yaml)
           envFrom:
             - configMapRef:
                 name: hermes-vars
-            - secretRef:
-                name: hermes-env
           ports:
             - name: api
               containerPort: 8642
@@ -69,6 +67,15 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /opt/data
+            # couche managed = $HERMES_MANAGED_DIR (hermes.env) ; pas /etc/hermes : l'image y a déjà
+            # ses fichiers, le montage les masquerait. Fichiers root, Hermes en uid 10000 : non modifiables
+            - name: managed
+              mountPath: /etc/hermes-managed
+              readOnly: true
+      volumes:
+        - name: managed
+          secret:
+            secretName: hermes-managed
   # immuable : y toucher impose de supprimer le StatefulSet en --cascade=orphan ; la taille ne
   # vaut que pour un PVC à créer
   volumeClaimTemplates:
