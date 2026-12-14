@@ -48,14 +48,16 @@ spec:
                   send_resolved: true
                   text: '{{ `{{ template "email.texte" . }}` }}'
               # test : JSON brut d'Alertmanager vers Hermes (doc/hermes.md, « Webhook ») ; Alertmanager
-              # ne sait pas signer en HMAC, Hermes accepte le jeton en clair de l'en-tête GitLab
+              # ne sait pas signer en HMAC, Hermes accepte le jeton en clair de l'en-tête GitLab.
+              # Jeton lu dans un fichier : l'opérateur réécrit `secrets:` en « <secret> » littéral ;
+              # monté par alertmanagerSpec.secrets (values.yaml)
               webhook_configs:
                 - url: https://hermes.lan.wittner.tech/p/sre-agent/webhooks/alertmanager
                   send_resolved: true
                   http_config:
                     http_headers:
                       X-Gitlab-Token:
-                        secrets: ["{{ .hermes_webhook_token }}"]
+                        files: [/etc/alertmanager/secrets/alertmanager-config/hermes_webhook_token]
           templates:
             - /etc/alertmanager/configmaps/alertmanager-templates/*.tmpl
           # celles du chart : une alerte plus grave masque les moins graves du même nom
@@ -70,6 +72,7 @@ spec:
               target_matchers: ["severity = info"]
               equal: [namespace]
             - target_matchers: ["alertname = InfoInhibitor"]
+        hermes_webhook_token: "{{ .hermes_webhook_token }}"
   data:
     - secretKey: email
       remoteRef:
