@@ -30,6 +30,14 @@ spec:
           envFrom:
             - configMapRef:
                 name: hermes-vars
+          # seule exception : le script de démarrage de l'image génère sinon une clé dans le PVC
+          # (externalsecret.yaml) ; à l'exécution, la couche managed l'emporte de toute façon
+          env:
+            - name: API_SERVER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: hermes-managed
+                  key: API_SERVER_KEY
           ports:
             - name: api
               containerPort: 8642
@@ -76,6 +84,10 @@ spec:
         - name: managed
           secret:
             secretName: hermes-managed
+            # le .env seul (la clé API_SERVER_KEY du Secret sert à env:)
+            items:
+              - key: .env
+                path: .env
   # immuable : y toucher impose de supprimer le StatefulSet en --cascade=orphan ; la taille ne
   # vaut que pour un PVC à créer
   volumeClaimTemplates:

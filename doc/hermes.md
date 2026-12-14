@@ -133,6 +133,7 @@ Hermes charge `/opt/data/.env` **par-dessus** l'environnement du pod (doc amont 
 | Règle | |
 |---|---|
 | Où | `externalsecret.yaml` rend un fichier `.env` (`<nom Hermes>=<valeur>`) dans le Secret `hermes-managed`, monté en lecture seule sur `/etc/hermes-managed` (`HERMES_MANAGED_DIR`, dans `hermes.env`). Aucun secret en `envFrom` |
+| Exception | `API_SERVER_KEY` aussi en variable du conteneur : sans elle, le script de démarrage de l'image (`docker/stage2-hook.sh`) en génère une dans `/opt/data/.env` |
 | Priorité | une clé managed bat `/opt/data/.env` et l'environnement ; le dashboard et `hermes config set` refusent de l'écrire |
 | Valeurs | sans espace, `$`, `#` ni guillemet (jetons alphanumériques) |
 | Nouveau secret | champ dans `secret/hermes`, puis ligne `<NOM>={{ .champ }}` dans le `.env` du template et entrée `data` ; push, puis « Changer un secret » |
@@ -142,7 +143,7 @@ Contrôle : clés pinées vues par Hermes, aucune redéfinie dans le PVC (noms s
 
 ```sh
 kubectl --context admin@bleu-kalecgos -n hermes exec hermes-0 -c hermes -- sh -c \
-  '/opt/hermes/bin/hermes config show | grep -A1 "managed by"; echo "-- doublons PVC :"; grep -oE "^[A-Z_]+=" /etc/hermes-managed/.env | grep -f - /opt/data/.env | cut -d= -f1'
+  '/opt/hermes/bin/hermes config show | grep -A1 "managed by"; echo "-- doublons PVC :"; grep -oE "^[A-Z_]+=" /etc/hermes-managed/.env | sed "s/^/^/" | grep -f - /opt/data/.env | cut -d= -f1'
 # attendu : « Managed env keys: API_SERVER_KEY, HERMES_GITHUB_TOKEN, WEBHOOK_SECRET », rien après « doublons PVC : »
 ```
 
