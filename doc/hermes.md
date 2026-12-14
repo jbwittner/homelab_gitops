@@ -7,7 +7,7 @@
 | `clusters/bleu-kalecgos/hermes/hermes.app.yaml` | `hermes-kalecgos` : manifestes simples |
 | `clusters/bleu-kalecgos/hermes/manifests/statefulset.yaml` | 1 réplica, PVC 15 Gi `openebs-lvm` sur `/opt/data`, aucun initContainer |
 | `clusters/bleu-kalecgos/hermes/manifests/config/hermes.env` | variables non secrètes (API, dashboard, OIDC) → ConfigMap `hermes-vars` |
-| `clusters/bleu-kalecgos/hermes/manifests/externalsecret.yaml` | `secret/hermes` → Secret `hermes-env` (`API_SERVER_KEY`) |
+| `clusters/bleu-kalecgos/hermes/manifests/externalsecret.yaml` | `secret/hermes` → Secret `hermes-env` (`EXTERNAL_*`, voir « Secrets externes ») |
 | `clusters/bleu-kalecgos/hermes/manifests/httproute.yaml` | `hermes.lan.wittner.tech` → dashboard, `hermes-api.lan.wittner.tech` → API |
 | `clusters/bleu-malygos/external-services/manifests/hermes.yaml` | relais des deux hostnames vers kalecgos |
 | `clusters/bleu-malygos/authelia/manifests/config/clients.yml` | client OIDC `hermes` (public, PKCE) |
@@ -125,6 +125,39 @@ Alertmanager (malygos) poste chaque notification, en JSON brut, sur la route `al
    `404` : route absente ou mauvais jeton. Bout en bout : l'alerte factice de [supervision](supervision.md) ; config prise par Alertmanager : `webhook_configs` visible dans <https://alertmanager.lan.wittner.tech/#/status>.
 
 Chaque notification (et chaque résolution) lance l'agent, labels et annotations dans son prompt : injection possible, `deliver: log` ne limite que la sortie. Tout le LAN joint la route : quiconque a le jeton pilote l'agent. Après le test, jeton fort (`openssl rand -hex 32`, les deux champs) ou retrait.
+
+## Secrets externes (`EXTERNAL_*`)
+
+Hermes charge `/opt/data/.env` **par-dessus** l'environnement du pod. Le dashboard y écrit les secrets qu'on saisit (ex. Messaging → Webhook, `WEBHOOK_SECRET`) : la valeur OpenBao était masquée sans que rien ne le montre.
+
+| Règle | |
+|---|---|
+| Nommage | tout secret venu d'OpenBao entre dans le pod en `EXTERNAL_<nom Hermes>` ; Hermes ne lit pas ce nom |
+| Mapping | `/opt/data/.env` (profil `default`) : `<nom>=${EXTERNAL_<nom>}` ; seul endroit où le nom Hermes reçoit sa valeur |
+| Dashboard | ne jamais y saisir un secret mappé : la ligne `${…}` serait remplacée par une valeur en dur |
+| Profils | un profil routé (`sre-agent`) ne voit ni l'environnement du pod ni ces références (valeur vide) : ses secrets dans son propre `.env` |
+
+Mapping, une fois par PVC (et à chaque nouveau secret), puis supprimer le pod :
+
+```sh
+kubectl --context admin@bleu-kalecgos -n hermes exec -i hermes-0 -c hermes -- sh -s <<'EOF'
+cat >> /opt/data/.env <<'ENV'
+# secrets OpenBao (EXTERNAL_*, doc/hermes.md)
+API_SERVER_KEY=${EXTERNAL_API_SERVER_KEY}
+WEBHOOK_SECRET=${EXTERNAL_WEBHOOK_SECRET}
+HERMES_GITHUB_TOKEN=${EXTERNAL_HERMES_GITHUB_TOKEN}
+ENV
+chown 10000:10000 /opt/data/.env
+EOF
+```
+
+Contrôle : un nom mappé dont la ligne n'est pas une référence `${EXTERNAL_…}` = dérive (n'affiche que les noms) :
+
+```sh
+kubectl --context admin@bleu-kalecgos -n hermes exec hermes-0 -c hermes -- sh -c \
+  'grep -E "^(API_SERVER_KEY|WEBHOOK_SECRET|HERMES_GITHUB_TOKEN)=" /opt/data/.env | grep -v "=[$]{EXTERNAL_" | cut -d= -f1'
+# attendu : rien
+```
 
 ## Changer un secret
 
