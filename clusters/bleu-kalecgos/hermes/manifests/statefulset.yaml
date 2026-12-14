@@ -17,7 +17,7 @@ spec:
         app.kubernetes.io/name: hermes
     spec:
       # l'agent exécute du code décidé par un LLM : compte en LECTURE seule, sans Secrets ni exec
-      # (components/service-account, Application service-account-kalecgos). Jeton projeté, courte
+      # (components/rbac, Application rbac-kalecgos). Jeton projeté, courte
       # durée, renouvelé par le kubelet.
       serviceAccountName: hermes
       automountServiceAccountToken: true

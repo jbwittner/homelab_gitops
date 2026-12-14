@@ -1,7 +1,7 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: service-account-kalecgos
+  name: rbac-kalecgos
   namespace: argocd
   labels:
     layer: infra
@@ -9,11 +9,11 @@ spec:
   project: default
   destination:
     name: bleu-kalecgos
-  # comptes de service en lecture (Hermes) ; voir doc/hermes.md
+  # comptes de service et RBAC (Hermes en lecture) ; voir doc/hermes.md
   source:
     repoURL: https://github.com/jbwittner/homelab_gitops.git
     targetRevision: main
-    path: components/service-account/manifests
+    path: components/rbac/manifests
   syncPolicy:
     automated:
       prune: true

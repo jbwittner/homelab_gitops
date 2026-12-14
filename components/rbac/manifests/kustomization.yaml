@@ -1,0 +1,5 @@
+# RBAC commun aux deux clusters : comptes de service et rôles, un fichier par consommateur
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - hermes.yaml

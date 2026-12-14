@@ -12,8 +12,8 @@
 | `clusters/bleu-malygos/external-services/manifests/hermes.yaml` | relais des deux hostnames vers kalecgos |
 | `clusters/bleu-malygos/authelia/manifests/config/clients.yml` | client OIDC `hermes` (public, PKCE) |
 | `clusters/bleu-kalecgos/velero/manifests/schedule-hermes.yaml` | Velero chaque nuit (03:00 UTC), 30 jours |
-| `components/service-account/manifests/hermes.yaml` | compte `hermes` en lecture, identique sur les deux clusters (voir « Accès Kubernetes ») |
-| `clusters/<cluster>/service-account/` | `service-account-kalecgos`, `service-account-malygos` ; malygos ajoute le namespace et un jeton longue durée |
+| `components/rbac/manifests/hermes.yaml` | compte `hermes` en lecture, identique sur les deux clusters (voir « Accès Kubernetes ») |
+| `clusters/<cluster>/rbac/` | `rbac-kalecgos`, `rbac-malygos` ; malygos ajoute le namespace et un jeton longue durée |
 
 ## Contraintes
 
@@ -143,7 +143,7 @@ Compte `system:serviceaccount:hermes:hermes`, mêmes manifestes sur les deux clu
 | kalecgos | celui du pod (`serviceAccountName: hermes`), projeté, renouvelé seul |
 | malygos | Secret `hermes/hermes-token` (longue durée), copié à la main dans `secret/hermes` |
 
-Copier le jeton malygos (après le sync de `service-account-malygos`, et à chaque rotation) ; rien n'est affiché :
+Copier le jeton malygos (après le sync de `rbac-malygos`, et à chaque rotation) ; rien n'est affiché :
 
 ```sh
 T=$(kubectl --context admin@bleu-malygos -n hermes get secret hermes-token -o jsonpath='{.data.token}' | base64 -d)
@@ -162,8 +162,8 @@ AS=system:serviceaccount:hermes:hermes
 kubectl --context admin@$C auth can-i list pods -A --as=$AS
 kubectl --context admin@$C auth can-i list nodes --as=$AS
 kubectl --context admin@$C auth can-i get secrets -A --as=$AS
-kubectl --context admin@$C auth can-i get nodes/proxy --as=$AS
-kubectl --context admin@$C auth can-i create pods/exec -A --as=$AS
+kubectl --context admin@$C auth can-i get nodes --subresource=proxy --as=$AS
+kubectl --context admin@$C auth can-i create pods --subresource=exec -A --as=$AS
 kubectl --context admin@$C auth can-i delete pods -A --as=$AS
 ```
 
