@@ -16,6 +16,7 @@ Une ligne par composant ; Application ArgoCD `<comp>-<cluster-court>`. Versions 
 | Sealed Secrets | boot | ✓ | | `kube-system` | — |
 | ArgoCD (pilote les deux clusters) + app-of-apps | boot | ✓ | | `argocd` | [argocd](https://argocd.lan.wittner.tech) |
 | Compte `argocd-manager` | boot | | ✓ | `kube-system` | — |
+| Compte `hermes` (lecture seule du cluster, pour Hermes) | infra | ✓ | ✓ | `hermes` | — |
 | OpenEBS LocalPV LVM | infra | ✓ | ✓ | `openebs` | — |
 | cert-manager (Let's Encrypt DNS-01) | infra | ✓ | ✓ | `cert-manager` | — |
 | External Secrets | infra | ✓ | ✓ | `external-secrets` | — |

@@ -1,0 +1,11 @@
+# Jeton longue durée du compte hermes, rempli par Kubernetes (rien de sensible dans Git) ; Hermes
+# tourne sur kalecgos : copié à la main dans OpenBao (secret/hermes, doc/hermes.md « Accès Kubernetes »).
+# Le supprimer révoque le jeton ; Kubernetes en recrée un, à recopier.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: hermes-token
+  namespace: hermes
+  annotations:
+    kubernetes.io/service-account.name: hermes
+type: kubernetes.io/service-account-token

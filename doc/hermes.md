@@ -12,12 +12,14 @@
 | `clusters/bleu-malygos/external-services/manifests/hermes.yaml` | relais des deux hostnames vers kalecgos |
 | `clusters/bleu-malygos/authelia/manifests/config/clients.yml` | client OIDC `hermes` (public, PKCE) |
 | `clusters/bleu-kalecgos/velero/manifests/schedule-hermes.yaml` | Velero chaque nuit (03:00 UTC), 30 jours |
+| `components/service-account/manifests/hermes.yaml` | compte `hermes` en lecture, identique sur les deux clusters (voir « Accès Kubernetes ») |
+| `clusters/<cluster>/service-account/` | `service-account-kalecgos`, `service-account-malygos` ; malygos ajoute le namespace et un jeton longue durée |
 
 ## Contraintes
 
 | Point | |
 |---|---|
-| Code arbitraire | l'agent exécute dans le pod du code décidé par un LLM (`terminal.backend: local`). Garde-fous : `automountServiceAccountToken: false`, aucun RBAC. Sortie réseau **libre** ([décisions](decisions.md)) |
+| Code arbitraire | l'agent exécute dans le pod du code décidé par un LLM (`terminal.backend: local`). Garde-fou : accès Kubernetes en **lecture seule**, sans Secrets ni exec (« Accès Kubernetes »). Sortie réseau **libre** ([décisions](decisions.md)) : tout ce qu'il lit peut sortir |
 | Exposition | LAN seulement ; jamais de route publique (dashboards et API exposés compromis en juin 2026, doc amont) |
 | Root au démarrage | voulu : s6 chown `/opt/data` puis passe en uid 10000. Pas de `runAsNonRoot`, pas de `command:` (l'ENTRYPOINT lance s6) |
 | Dashboard | refuse de démarrer sans fournisseur d'auth sur un bind non-loopback ; ici OIDC Authelia |
@@ -125,6 +127,45 @@ Alertmanager (malygos) poste chaque notification, en JSON brut, sur la route `al
    `404` : route absente ou mauvais jeton. Bout en bout : l'alerte factice de [supervision](supervision.md) ; config prise par Alertmanager : `webhook_configs` visible dans <https://alertmanager.lan.wittner.tech/#/status>.
 
 Chaque notification (et chaque résolution) lance l'agent, labels et annotations dans son prompt : injection possible, `deliver: log` ne limite que la sortie. Tout le LAN joint la route : quiconque a le jeton pilote l'agent. Après le test, jeton fort (`openssl rand -hex 32`, les deux champs) ou retrait.
+
+## Accès Kubernetes (lecture)
+
+Compte `system:serviceaccount:hermes:hermes`, mêmes manifestes sur les deux clusters.
+
+| Droit | |
+|---|---|
+| `view` (ClusterRole intégrée) | ressources namespacées, **logs des pods** compris ; ni Secrets, ni exec/attach/port-forward |
+| `hermes-read` | nœuds, PV, StorageClasses, CRDs, RBAC, webhooks ; CRDs Cilium, Gateway API, cert-manager, External Secrets, CNPG, Velero (sans `downloadrequests`), OpenEBS, Prometheus, ArgoCD |
+| Aucune écriture | ni `create`, ni `patch`, ni `delete` |
+
+| Cluster | Jeton |
+|---|---|
+| kalecgos | celui du pod (`serviceAccountName: hermes`), projeté, renouvelé seul |
+| malygos | Secret `hermes/hermes-token` (longue durée), copié à la main dans `secret/hermes` |
+
+Copier le jeton malygos (après le sync de `service-account-malygos`, et à chaque rotation) ; rien n'est affiché :
+
+```sh
+T=$(kubectl --context admin@bleu-malygos -n hermes get secret hermes-token -o jsonpath='{.data.token}' | base64 -d)
+CA=$(kubectl --context admin@bleu-malygos -n hermes get secret hermes-token -o jsonpath='{.data.ca\.crt}')
+bao kv patch secret/hermes malygos_token="$T" malygos_ca="$CA"
+unset T CA
+```
+
+Rotation : `kubectl --context admin@bleu-malygos -n hermes delete secret hermes-token` (révoque l'ancien ; ArgoCD le recrée), puis copier.
+
+Vérifier (attendu : `yes`, `yes`, puis `no` partout) :
+
+```sh
+C=bleu-kalecgos   # puis bleu-malygos
+AS=system:serviceaccount:hermes:hermes
+kubectl --context admin@$C auth can-i list pods -A --as=$AS
+kubectl --context admin@$C auth can-i list nodes --as=$AS
+kubectl --context admin@$C auth can-i get secrets -A --as=$AS
+kubectl --context admin@$C auth can-i get nodes/proxy --as=$AS
+kubectl --context admin@$C auth can-i create pods/exec -A --as=$AS
+kubectl --context admin@$C auth can-i delete pods -A --as=$AS
+```
 
 ## Secrets (couche managed)
 

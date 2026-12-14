@@ -1,0 +1,5 @@
+# Comptes de service communs aux deux clusters (un fichier par consommateur)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - hermes.yaml

@@ -16,8 +16,11 @@ spec:
       labels:
         app.kubernetes.io/name: hermes
     spec:
-      # l'agent exécute du code décidé par un LLM : aucun jeton de ServiceAccount dans le pod
-      automountServiceAccountToken: false
+      # l'agent exécute du code décidé par un LLM : compte en LECTURE seule, sans Secrets ni exec
+      # (components/service-account, Application service-account-kalecgos). Jeton projeté, courte
+      # durée, renouvelé par le kubelet.
+      serviceAccountName: hermes
+      automountServiceAccountToken: true
       # pas de runAsNonRoot : s6-overlay démarre en root, chown /opt/data, puis passe en 10000
       securityContext:
         fsGroup: 10000

@@ -1,0 +1,5 @@
+# Sur malygos, le namespace hermes ne porte que le compte de lecture d'Hermes (qui tourne sur kalecgos)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: hermes

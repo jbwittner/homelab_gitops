@@ -1,0 +1,108 @@
+# Compte de LECTURE d'Hermes, identique sur les deux clusters : system:serviceaccount:hermes:hermes
+# (doc/hermes.md, « Accès Kubernetes »). Namespace hermes : un pod n'utilise qu'un SA de son namespace.
+# Le Namespace n'est pas ici : sur kalecgos il appartient à hermes-kalecgos, sur malygos à l'overlay.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hermes
+  namespace: hermes
+---
+# `view` : lecture des ressources namespacées, SANS Secrets ni exec/port-forward/attach. Inclut les
+# logs des pods (pods/log). Agrège les rôles « view » de cert-manager et External Secrets.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: hermes-view
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - kind: ServiceAccount
+    name: hermes
+    namespace: hermes
+---
+# Ce que `view` ne couvre pas : ressources de cluster et CRDs des composants.
+# Jamais `resources: ["*"]` sur le groupe core : il donnerait secrets et nodes/proxy (exec via kubelet).
+# Velero en liste fermée : pas de downloadrequests (URL signée vers les sauvegardes, Secrets compris).
+# argoproj.io n'existe que sur malygos : sans effet sur kalecgos, gardé pour un rôle identique.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: hermes-read
+rules:
+  - apiGroups: [""]
+    resources: [nodes, persistentvolumes, namespaces]
+    verbs: [get, list, watch]
+  - apiGroups: [storage.k8s.io]
+    resources: [storageclasses, csidrivers, csinodes, volumeattachments, volumeattributesclasses]
+    verbs: [get, list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingressclasses, ipaddresses, servicecidrs]
+    verbs: [get, list, watch]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [roles, rolebindings, clusterroles, clusterrolebindings]
+    verbs: [get, list, watch]
+  - apiGroups: [apiextensions.k8s.io]
+    resources: [customresourcedefinitions]
+    verbs: [get, list, watch]
+  - apiGroups: [apiregistration.k8s.io]
+    resources: [apiservices]
+    verbs: [get, list, watch]
+  - apiGroups: [admissionregistration.k8s.io]
+    resources: ["*"]
+    verbs: [get, list, watch]
+  - apiGroups: [scheduling.k8s.io]
+    resources: [priorityclasses]
+    verbs: [get, list, watch]
+  - apiGroups: [node.k8s.io]
+    resources: [runtimeclasses]
+    verbs: [get, list, watch]
+  - apiGroups: [events.k8s.io]
+    resources: [events]
+    verbs: [get, list, watch]
+  - apiGroups: [cert-manager.io]
+    resources: [clusterissuers]
+    verbs: [get, list, watch]
+  - apiGroups: [external-secrets.io]
+    resources: [clustersecretstores, clusterexternalsecrets, clusterpushsecrets]
+    verbs: [get, list, watch]
+  - apiGroups: [velero.io]
+    resources:
+      - backups
+      - restores
+      - schedules
+      - backupstoragelocations
+      - volumesnapshotlocations
+      - backuprepositories
+      - podvolumebackups
+      - podvolumerestores
+      - datauploads
+      - datadownloads
+      - deletebackuprequests
+    verbs: [get, list, watch]
+  - apiGroups:
+      - acme.cert-manager.io
+      - argoproj.io
+      - barmancloud.cnpg.io
+      - cilium.io
+      - gateway.networking.k8s.io
+      - local.openebs.io
+      - monitoring.coreos.com
+      - postgresql.cnpg.io
+      - snapshot.storage.k8s.io
+    resources: ["*"]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: hermes-read
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: hermes-read
+subjects:
+  - kind: ServiceAccount
+    name: hermes
+    namespace: hermes
