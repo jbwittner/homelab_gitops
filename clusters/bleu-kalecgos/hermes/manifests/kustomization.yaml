@@ -6,6 +6,7 @@ namespace: hermes
 resources:
   - namespace.yaml
   - externalsecret.yaml
+  - profiles.externalsecret.yaml
   - statefulset.yaml
   - service.yaml
   - httproute.yaml

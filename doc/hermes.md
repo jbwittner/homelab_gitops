@@ -7,7 +7,8 @@
 | `clusters/bleu-kalecgos/hermes/hermes.app.yaml` | `hermes-kalecgos` : manifestes simples |
 | `clusters/bleu-kalecgos/hermes/manifests/statefulset.yaml` | 1 réplica, PVC 15 Gi `openebs-lvm` sur `/opt/data`, aucun initContainer |
 | `clusters/bleu-kalecgos/hermes/manifests/config/hermes.env` | variables non secrètes (API, dashboard, OIDC) → ConfigMap `hermes-vars` |
-| `clusters/bleu-kalecgos/hermes/manifests/externalsecret.yaml` | `secret/hermes` → Secret `hermes-managed`, fichier `.env` de la couche managed (voir « Secrets ») |
+| `clusters/bleu-kalecgos/hermes/manifests/externalsecret.yaml` | `secret/hermes` → Secret `hermes-managed`, fichier `.env` de la couche managed : secrets communs (voir « Secrets ») |
+| `clusters/bleu-kalecgos/hermes/manifests/profiles.externalsecret.yaml` | `secret/hermes` → Secret `hermes-profiles`, un `<profil>.env` par profil sur `/etc/hermes-profiles` : Discord, GitHub (voir « Secrets par profil ») |
 | `clusters/bleu-kalecgos/hermes/manifests/httproute.yaml` | `hermes.lan.wittner.tech` → dashboard, `hermes-api.lan.wittner.tech` → API |
 | `clusters/bleu-malygos/external-services/manifests/hermes.yaml` | relais des deux hostnames vers kalecgos |
 | `clusters/bleu-malygos/authelia/manifests/config/clients.yml` | client OIDC `hermes` (public, PKCE) |
@@ -25,7 +26,7 @@
 | Dashboard | refuse de démarrer sans fournisseur d'auth sur un bind non-loopback ; ici OIDC Authelia |
 | Messagerie | un token invalide fait sortir toute la gateway (et l'API avec). Pas de messagerie voulue = variable absente, jamais de placeholder |
 | État | tout dans `/opt/data` (`config.yaml`, skills, mémoire, `auth.json`, sessions) ; seul filet : Velero. PVC neuf = vide |
-| Secrets | tout `hermes-managed` est lisible par l'agent et vaut pour tous les profils : jetons aux droits restreints seulement |
+| Secrets | tout `hermes-managed` est lisible par l'agent et vaut pour tous les profils ; tout `hermes-profiles` est lisible par l'agent de n'importe quel profil (même pod) : jetons aux droits restreints seulement |
 | PVC RWO | rollout avec coupure |
 
 ## Avant le premier sync (une fois)
@@ -63,7 +64,8 @@ Les sondes sont **commentées** dans `statefulset.yaml` le temps de l'init (sino
    ```
 
 3. Connexion au fournisseur LLM : flux device code à la main (écrit `/opt/data/auth.json`, hors Git).
-4. Relancer la gateway sans redémarrer le pod, puis vérifier les deux ports :
+4. Secrets d'agent (Discord, GitHub) : bloc `secrets` et `terminal.env_passthrough` dans le `config.yaml` de chaque profil (« Secrets par profil », étape 2) ; sans lui, aucun, sans erreur.
+5. Relancer la gateway sans redémarrer le pod, puis vérifier les deux ports :
 
    ```sh
    kubectl --context admin@bleu-kalecgos -n hermes exec hermes-0 -c hermes -- /package/admin/s6/command/s6-svc -r /run/service/gateway-default
@@ -72,7 +74,7 @@ Les sondes sont **commentées** dans `statefulset.yaml` le temps de l'init (sino
    # attendu : 8642 -> 404, 9119 -> 302
    ```
 
-5. Décommenter les sondes, commit, push.
+6. Décommenter les sondes, commit, push.
 
 `kubectl exec` entre en **root** : tout fichier créé à la main → `chown 10000:10000`, sinon `Permission denied` côté Hermes.
 
@@ -167,40 +169,127 @@ kubectl --context admin@$C auth can-i create pods --subresource=exec -A --as=$AS
 kubectl --context admin@$C auth can-i delete pods -A --as=$AS
 ```
 
-## Secrets (couche managed)
+## Secrets
 
-Hermes charge `/opt/data/.env` **par-dessus** l'environnement du pod (doc amont : managed > `~/.hermes/.env` > environnement), et le dashboard y écrit les secrets qu'on saisit (ex. Messaging → Webhook) : un secret passé en variable d'environnement peut être masqué sans que rien ne le montre. Les secrets passent donc par la couche **managed** d'Hermes (doc amont *user-guide/managed-scope*), chargée en dernier.
+Hermes charge `/opt/data/.env` **par-dessus** l'environnement du pod, et le dashboard y écrit les secrets qu'on saisit (ex. Messaging → Webhook) : un secret passé en variable d'environnement peut être masqué sans que rien ne le montre. Deux étages, aucun secret en `envFrom` :
+
+| Étage | Pour quoi | Fichier | Priorité |
+|---|---|---|---|
+| Couche **managed** (doc amont *user-guide/managed-scope*) | secrets **communs**, lus par les listeners du processus partagé | `externalsecret.yaml` → `/etc/hermes-managed/.env` (`HERMES_MANAGED_DIR`, dans `hermes.env`) | bat tout, dans **chaque** profil : `.env` du PVC, environnement, secrets par profil ; le dashboard et `hermes config set` refusent de l'écrire |
+| **Par profil** (source `command`, doc amont *user-guide/secrets/command*) | secrets d'un agent | `profiles.externalsecret.yaml` → `/etc/hermes-profiles/<profil>.env` | bat le `.env` du profil (`override_existing`), pas le managed |
+
+Choix de l'étage : selon **qui lit** le secret. Un listener (API, webhooks : un seul pour tous les profils) → managed. Un agent (outil, messagerie) → par profil. Jamais une clé aux deux étages : la managed gagne partout.
+
+| Secret | Étage | Champ de `secret/hermes` | Pourquoi |
+|---|---|---|---|
+| `API_SERVER_KEY` | managed + variable du conteneur | `api_server_key` | clé du listener API (profil `default`). Variable : sans elle, le script de démarrage de l'image (`docker/stage2-hook.sh`) en génère une dans `/opt/data/.env` ; managed : cette clé-là ne reprend jamais la main. Coût : un profil nommé n'a pas sa propre clé, `/p/<profil>/v1` reste fermé (amont : une clé par profil) |
+| `WEBHOOK_SECRET` | managed | `webhook_secret` | secret par défaut de toutes les routes webhook, `alertmanager` de `sre-agent` comprise ; une route sans secret fait refuser le démarrage à l'adaptateur |
+| `DISCORD_BOT_TOKEN` | par profil | `discord_token_<profil>` | un bot par profil |
+| `HERMES_GITHUB_TOKEN` | par profil | `github_token_<profil>` | un PAT par profil, aux droits du profil |
 
 | Règle | |
 |---|---|
-| Où | `externalsecret.yaml` rend un fichier `.env` (`<nom Hermes>=<valeur>`) dans le Secret `hermes-managed`, monté en lecture seule sur `/etc/hermes-managed` (`HERMES_MANAGED_DIR`, dans `hermes.env`). Aucun secret en `envFrom` |
-| Exception | `API_SERVER_KEY` aussi en variable du conteneur : sans elle, le script de démarrage de l'image (`docker/stage2-hook.sh`) en génère une dans `/opt/data/.env` |
-| Priorité | une clé managed bat `/opt/data/.env` et l'environnement ; le dashboard et `hermes config set` refusent de l'écrire |
 | Valeurs | sans espace, `$`, `#` ni guillemet (jetons alphanumériques) |
-| Nouveau secret | champ dans `secret/hermes`, puis ligne `<NOM>={{ .champ }}` dans le `.env` du template et entrée `data` ; push, puis « Changer un secret » |
-| Profils | une clé managed vaut pour **tous** les profils (`sre-agent` compris) et ne se surcharge pas par profil |
+| Nouveau secret commun | champ dans `secret/hermes`, ligne `<NOM>={{ .champ }}` dans le `.env` de `externalsecret.yaml` et entrée `data` ; push, puis « Changer un secret » |
+| Nouveau secret d'agent | « Secrets par profil » |
+| Isolation | **logique** seulement : profils dans le même processus, même uid 10000. L'agent de n'importe quel profil peut lire `/etc/hermes-managed`, `/etc/hermes-profiles` et les `.env` des autres profils dans le PVC ; le jeton du ServiceAccount `hermes` est commun. Des PAT séparés limitent les droits, pas l'identité (tous agissent en ton nom). Isolation réelle : un pod par profil |
 
 Contrôle : clés pinées vues par Hermes, aucune redéfinie dans le PVC (noms seulement) :
 
 ```sh
 kubectl --context admin@bleu-kalecgos -n hermes exec hermes-0 -c hermes -- sh -c \
   '/opt/hermes/bin/hermes config show | grep -A1 "managed by"; echo "-- doublons PVC :"; grep -oE "^[A-Z_]+=" /etc/hermes-managed/.env | sed "s/^/^/" | grep -f - /opt/data/.env | cut -d= -f1'
-# attendu : « Managed env keys: API_SERVER_KEY, HERMES_GITHUB_TOKEN, WEBHOOK_SECRET », rien après « doublons PVC : »
+# attendu : « Managed env keys: API_SERVER_KEY, WEBHOOK_SECRET », rien après « doublons PVC : »
 ```
 
 ## Changer un secret
 
-Hermes ne lit le fichier managed qu'au démarrage : redémarrer le pod.
+Hermes ne lit ses secrets qu'au démarrage : redémarrer le pod. Saisie masquée, rien dans l'historique :
 
 ```sh
-bao kv patch secret/hermes <champ>="<valeur>"
-kubectl --context admin@bleu-kalecgos -n hermes annotate externalsecret hermes-managed force-sync=$(date +%s) --overwrite
+read -rs "V?Valeur : "
+bao kv patch secret/hermes <champ>="$V"
+unset V
+kubectl --context admin@bleu-kalecgos -n hermes annotate externalsecret hermes-managed force-sync=$(date +%s) --overwrite    # secret commun
+kubectl --context admin@bleu-kalecgos -n hermes annotate externalsecret hermes-profiles force-sync=$(date +%s) --overwrite   # secret par profil
 kubectl --context admin@bleu-kalecgos -n hermes delete pod hermes-0
 ```
 
-GitHub : `github_token` → `HERMES_GITHUB_TOKEN` (Hermes retire `GITHUB_TOKEN`/`GH_TOKEN` du terminal, même en passthrough). Une fois par PVC : `terminal.env_passthrough: [HERMES_GITHUB_TOKEN]` dans `/opt/data/config.yaml` (sinon terminal et `execute_code` ne la voient pas). PAT fine-grained, dépôts choisis, expiration 90 j : Issues RW, Pull requests RW, Contents RO, Metadata RO, Projects RW (sinon PAT classic `repo` + `project`). Il agit en ton nom : pas d'approbation de tes propres PR. Rotation : UI OpenBao, puis les deux dernières commandes ci-dessus.
+## Secrets par profil
 
-Discord : `DISCORD_BOT_TOKEN`, `DISCORD_HOME_CHANNEL`, `DISCORD_ALLOWED_USERS` (dans le secret : elle décide qui pilote l'agent ; jamais `DISCORD_ALLOW_ALL_USERS`). Champs dans `secret/hermes` **et** lignes dans le `.env` de `externalsecret.yaml`, dans cet ordre.
+Chaque profil charge son propre fichier par la source de secrets **command** d'Hermes, réglée dans **son** `config.yaml` (un profil nommé n'hérite pas du bloc `secrets:` de la racine). Rien n'est écrit dans les `.env` d'Hermes : les valeurs d'OpenBao l'emportent, au démarrage, pour les seules clés qu'elles définissent.
+
+| Règle | |
+|---|---|
+| Où | Secret `hermes-profiles`, monté en lecture seule sur `/etc/hermes-profiles` ; `optional` : un champ absent d'OpenBao bloque tout le Secret (Discord et GitHub de **tous** les profils), pas Hermes |
+| Chargement | au démarrage, après le `.env` du profil ; `override_existing: true` : bat une valeur saisie dans le dashboard ou restée dans le `.env` du profil |
+| Profil sans un secret | pas de ligne dans son `<profil>.env`, jamais vide ni factice |
+| Nouveau profil | champs `<secret>_<profil>` (tirets → `_`), clé `<profil>.env` dans le template et entrées `data`, puis les étapes ci-dessous |
+
+| Profil | `config.yaml` | Discord | GitHub : PAT fine-grained, dépôts choisis, 90 j |
+|---|---|---|---|
+| `default` | `/opt/data/config.yaml` | `discord_token_default` | `github_token_default` : Issues RW, Pull requests RW, Contents RO, Metadata RO, Projects RW (sinon PAT classic `repo` + `project`) |
+| `sre-agent` | `/opt/data/profiles/sre-agent/config.yaml` | `discord_token_sre_agent` | `github_token_sre_agent` : Issues RW, Contents RO, Metadata RO |
+
+Discord : une application bot distincte par profil (un même token sur deux profils connecte le même bot deux fois, ou empêche le multiplexage tant que `gateway.multiplex_profiles` n'est pas posé). Token seul : le bot se connecte puis **refuse tout message** (« No Discord access policy configured ») tant que `DISCORD_ALLOWED_USERS` manque ; l'ajouter, ainsi que `DISCORD_HOME_CHANNEL`, comme le token (champ + ligne) ; jamais `DISCORD_ALLOW_ALL_USERS`.
+
+GitHub : `HERMES_GITHUB_TOKEN`, pas `GITHUB_TOKEN`/`GH_TOKEN` (Hermes les retire du terminal, même en passthrough). Le terminal et `execute_code` ne le voient que si le `config.yaml` du profil le déclare (`terminal.env_passthrough`) ; Hermes le passe avec la valeur du profil qui exécute, jamais celle d'un autre. Un PAT agit en ton nom : pas d'approbation de tes propres PR.
+
+1. Les jetons dans OpenBao, **avant** le push (saisie masquée, rien d'affiché) :
+
+   ```sh
+   read -rs "T?Token bot Discord default : "
+   bao kv patch secret/hermes discord_token_default="$T"
+   read -rs "T?Token bot Discord sre-agent : "
+   bao kv patch secret/hermes discord_token_sre_agent="$T"
+   read -rs "T?PAT GitHub default : "
+   bao kv patch secret/hermes github_token_default="$T"
+   read -rs "T?PAT GitHub sre-agent : "
+   bao kv patch secret/hermes github_token_sre_agent="$T"
+   unset T
+   ```
+
+2. Une fois par PVC et par profil, dans son `config.yaml` (hors Git, `chown 10000:10000` si créé en root ; `terminal:` existe déjà, y ajouter la clé). Sans ce bloc, le profil n'a ni Discord ni GitHub, sans erreur visible. Possible avant le push : fichier absent = un log d'échec, Hermes démarre.
+
+   ```yaml
+   secrets:
+     command:
+       enabled: true
+       command: cat /etc/hermes-profiles/<profil>.env
+       override_existing: true
+   terminal:
+     env_passthrough: [HERMES_GITHUB_TOKEN]   # profil avec GitHub seulement
+   ```
+
+3. Push, sync (un nouveau volume relance déjà le pod, parfois avant que le Secret existe), puis, une fois `hermes-profiles` en `SecretSynced`, supprimer le pod (Hermes ne lit les sources qu'au démarrage).
+4. Vérifier (noms seulement) :
+
+   ```sh
+   kubectl --context admin@bleu-kalecgos -n hermes get externalsecret hermes-managed hermes-profiles
+   kubectl --context admin@bleu-kalecgos -n hermes exec hermes-0 -c hermes -- sh -c \
+     'cd /etc/hermes-profiles && grep -cE "^(DISCORD_BOT_TOKEN|HERMES_GITHUB_TOKEN)=" *.env'
+   # attendu : default.env:2  sre-agent.env:2
+   kubectl --context admin@bleu-kalecgos -n hermes logs hermes-0 -c hermes --tail 200 | grep -i discord
+   ```
+
+   Discord, token seul : une ligne « No Discord access policy configured » **par profil** = token chargé ; aucune pour `sre-agent` = son fichier n'est pas lu. Dans Discord, les deux bots apparaissent en ligne. GitHub : demander à l'agent de chaque profil `test -n "$HERMES_GITHUB_TOKEN" && echo set || echo unset` (attendu : `set`).
+
+## Migration : GitHub hors de la couche managed (une fois)
+
+Avant : `HERMES_GITHUB_TOKEN` managed, un PAT pour tous les profils, aucune config dans le PVC. Après la bascule, un profil sans `secrets.command` perd GitHub sans erreur, et un `HERMES_GITHUB_TOKEN` resté dans un `.env` du PVC (masqué jusque-là) ressort.
+
+1. Créer les deux PAT (droits ci-dessus), puis « Secrets par profil », étape 1.
+2. Chercher un `HERMES_GITHUB_TOKEN` resté dans les `.env` d'Hermes (noms de fichiers seulement) :
+
+   ```sh
+   kubectl --context admin@bleu-kalecgos -n hermes exec hermes-0 -c hermes -- sh -c \
+     'grep -l "^HERMES_GITHUB_TOKEN=" /opt/data/.env /opt/data/profiles/*/.env 2>/dev/null; true'
+   # attendu : rien ; sinon retirer la ligne à la main
+   ```
+
+3. « Secrets par profil », étape 2, dans les deux `config.yaml`.
+4. Push, `SecretSynced` sur `hermes-managed` et `hermes-profiles`, supprimer le pod, puis vérifier : « Secrets par profil », étape 4 ; « Contrôle » de « Secrets » (plus de `HERMES_GITHUB_TOKEN` managed) ; test du webhook Alertmanager (`202`).
+5. Révoquer l'ancien PAT partagé sur GitHub, puis retirer le champ `github_token` de `secret/hermes` (UI OpenBao).
 
 ## Mémoire (holographic)
 

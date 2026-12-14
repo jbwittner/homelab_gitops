@@ -29,7 +29,8 @@ spec:
           image: nousresearch/hermes-agent:v1.0.0
           # pas de command : l'ENTRYPOINT lance s6 (supervision, dashboard, drop de privilèges)
           args: ["gateway", "run"]
-          # secrets : pas ici, fichier managed (volume ci-dessous, externalsecret.yaml)
+          # secrets : pas ici, fichier managed (volume ci-dessous, externalsecret.yaml) et fichiers
+          # par profil (profiles.externalsecret.yaml)
           envFrom:
             - configMapRef:
                 name: hermes-vars
@@ -83,6 +84,11 @@ spec:
             - name: managed
               mountPath: /etc/hermes-managed
               readOnly: true
+            # un <profil>.env par profil, lu par secrets.command du config.yaml du profil ; hors
+            # /opt/data (rien d'écrit dans le PVC) et hors couche managed (elle vaut pour tous)
+            - name: profiles
+              mountPath: /etc/hermes-profiles
+              readOnly: true
       volumes:
         - name: managed
           secret:
@@ -91,6 +97,12 @@ spec:
             items:
               - key: .env
                 path: .env
+        # optional : un champ absent d'OpenBao coupe les secrets par profil (Discord, GitHub) de
+        # tous les profils, pas tout Hermes
+        - name: profiles
+          secret:
+            secretName: hermes-profiles
+            optional: true
   # immuable : y toucher impose de supprimer le StatefulSet en --cascade=orphan ; la taille ne
   # vaut que pour un PVC à créer
   volumeClaimTemplates:
