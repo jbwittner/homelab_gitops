@@ -37,6 +37,8 @@ spec:
               containerPort: 8642
             - name: dashboard
               containerPort: 9119
+            - name: webhook
+              containerPort: 8644
           # PVC NEUF : sondes désactivées le temps de l'init manuelle (doc/hermes.md, « Premier
           # boot ») ; sinon kubelet tue le conteneur au bout de 11 min, en pleine manipulation.
           # À décommenter une fois 8642 et 9119 vivants.

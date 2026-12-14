@@ -14,7 +14,7 @@
 | `components/kube-prometheus-stack/manifests/namespace.yaml` | `monitoring`, PSA `privileged` (node-exporter) |
 | `clusters/bleu-malygos/kube-prometheus-stack/values.yaml` | stockage, rétention, réception, routes, Grafana sans état |
 | `clusters/bleu-kalecgos/kube-prometheus-stack/values.yaml` | agent (`PrometheusAgent`), envoi vers `prometheus.lan.wittner.tech` ; sans Grafana, Alertmanager ni règles |
-| `clusters/bleu-malygos/kube-prometheus-stack/manifests/alertmanager-config.yaml` | `ExternalSecret` : config Alertmanager entière, destinataire depuis `secret/alertmanager` (`email`) |
+| `clusters/bleu-malygos/kube-prometheus-stack/manifests/alertmanager-config.yaml` | `ExternalSecret` : config Alertmanager entière, depuis `secret/alertmanager` (`email`, `hermes_webhook_token`) |
 | `clusters/bleu-malygos/kube-prometheus-stack/manifests/alertmanager-templates.yaml` | partie texte des mails d'alerte ([smtp](smtp.md)) |
 | `clusters/bleu-malygos/kube-prometheus-stack/manifests/grafana-admin.yaml` | `ExternalSecret` : mot de passe admin depuis `secret/grafana` (`admin_password`) |
 | `clusters/bleu-malygos/kube-prometheus-stack/manifests/dashboard-*.yaml` | dashboards custom, dossier `Wittnerlab` |
@@ -24,7 +24,7 @@
 |---|---|
 | `https://grafana.lan.wittner.tech` | Authelia (groupe `admins` → Admin, sinon Viewer) ; utilisateur `admin` en secours |
 | `https://prometheus.lan.wittner.tech` | UI, API ; écriture distante sur `/api/v1/write`, **sans authentification** (LAN) |
-| `https://alertmanager.lan.wittner.tech` | alertes par mail ([relais SMTP](smtp.md)), sauf `Watchdog` |
+| `https://alertmanager.lan.wittner.tech` | alertes par mail ([relais SMTP](smtp.md)) et webhook vers [Hermes](hermes.md) (test), sauf `Watchdog` |
 
 ## Destinataire des alertes (une fois)
 
@@ -36,7 +36,7 @@ bao kv put secret/alertmanager email="$EMAIL"
 unset EMAIL
 ```
 
-Changer : même commande. ESO relit toutes les heures ; Alertmanager recharge seul (pas de redémarrage).
+Changer : `bao kv patch secret/alertmanager email="$EMAIL"` (`put` effacerait `hermes_webhook_token`). ESO relit toutes les heures ; Alertmanager recharge seul (pas de redémarrage).
 
 Tester : une alerte factice, envoyée après `group_wait` (30 s).
 

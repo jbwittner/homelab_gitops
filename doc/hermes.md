@@ -82,8 +82,48 @@ Reprendre l'ancien état : dépôt `jbwittner/homelab_hermes` (figé au 2026-10-
 |---|---|
 | Dashboard | <https://hermes.lan.wittner.tech>, connexion Authelia |
 | API | `https://hermes-api.lan.wittner.tech/v1/…`, en-tête `Authorization: Bearer <API_SERVER_KEY>` |
+| Webhooks | `POST https://hermes.lan.wittner.tech/webhooks/<route>` (port `8644`), en-tête `X-Gitlab-Token: <WEBHOOK_SECRET>` |
 
 Connexion qui boucle sur la page de login (cookie `Secure` non posé derrière le Gateway) : dans `/opt/data/config.yaml`, `dashboard.trusted_proxies: ["10.244.0.0/16"]` (CIDR pods de kalecgos ; Hermes refuse `0.0.0.0/0`), puis supprimer le pod.
+
+## Webhook Alertmanager (test)
+
+Alertmanager (malygos) poste chaque notification, en JSON brut, sur la route `alertmanager`. Il ne sait pas signer en HMAC : jeton en clair (`X-Gitlab-Token`, comparaison exacte côté Hermes). Sans `prompt`, Hermes passe tout le JSON à l'agent ; `deliver: log` : réponse dans les logs seulement.
+
+1. Le même jeton des deux côtés, **avant** le push (champ absent = ExternalSecret en erreur) :
+
+   ```sh
+   read -r "TOKEN?Jeton webhook : "
+   bao kv patch secret/hermes webhook_secret="$TOKEN"
+   bao kv patch secret/alertmanager hermes_webhook_token="$TOKEN"
+   ```
+
+2. Route dans `/opt/data/config.yaml` (hors Git, `chown 10000:10000` si créé en root) ; secret absent = `WEBHOOK_SECRET` :
+
+   ```yaml
+   platforms:
+     webhook:
+       extra:
+         routes:
+           alertmanager:
+             signature: gitlab
+             deliver: log
+   ```
+
+3. Push, sync, puis supprimer le pod (le Secret peut arriver après le redémarrage dû au ConfigMap).
+4. Vérifier : adaptateur vivant (`{"status": "ok", ...}`), puis `202` et l'appel dans les logs :
+
+   ```sh
+   kubectl --context admin@bleu-kalecgos -n hermes exec hermes-0 -c hermes -- curl -s http://127.0.0.1:8644/health
+   curl -s -o /dev/null -w "%{http_code}\n" -XPOST https://hermes.lan.wittner.tech/webhooks/alertmanager \
+     -H "X-Gitlab-Token: $TOKEN" -H 'Content-Type: application/json' -d '{"test":true}'
+   unset TOKEN
+   kubectl --context admin@bleu-kalecgos -n hermes logs hermes-0 -c hermes --tail 50
+   ```
+
+   `404` : route absente ou mauvais jeton. Bout en bout : l'alerte factice de [supervision](supervision.md) ; config prise par Alertmanager : `webhook_configs` visible dans <https://alertmanager.lan.wittner.tech/#/status>.
+
+Chaque notification (et chaque résolution) lance l'agent, labels et annotations dans son prompt : injection possible, `deliver: log` ne limite que la sortie. Tout le LAN joint la route : quiconque a le jeton pilote l'agent. Après le test, jeton fort (`openssl rand -hex 32`, les deux champs) ou retrait.
 
 ## Changer un secret
 

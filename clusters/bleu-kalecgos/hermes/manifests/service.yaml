@@ -12,3 +12,6 @@ spec:
     - name: dashboard
       port: 9119
       targetPort: dashboard
+    - name: webhook
+      port: 8644
+      targetPort: webhook
