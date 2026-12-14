@@ -228,25 +228,24 @@ Chaque profil charge son propre fichier par la source de secrets **command** d'H
 
 | Profil | `config.yaml` | Discord | GitHub : PAT fine-grained, dépôts choisis, 90 j |
 |---|---|---|---|
-| `default` | `/opt/data/config.yaml` | `discord_token_default` | `github_token_default` : Issues RW, Pull requests RW, Contents RO, Metadata RO, Projects RW (sinon PAT classic `repo` + `project`) |
-| `sre-agent` | `/opt/data/profiles/sre-agent/config.yaml` | `discord_token_sre_agent` | `github_token_sre_agent` : Issues RW, Contents RO, Metadata RO |
+| `default` | `/opt/data/config.yaml` | **désactivé pour le moment** (commenté dans `profiles.externalsecret.yaml`) : ni Discord ni GitHub ; prévu `discord_token_default` | prévu `github_token_default` : Issues RW, Pull requests RW, Contents RO, Metadata RO, Projects RW (sinon PAT classic `repo` + `project`) |
+| `sre-agent` | `/opt/data/profiles/sre-agent/config.yaml` | `discord_token_sre_agent`, `discord_allowed_users_sre_agent` | `github_token_sre_agent` : Issues RW, Contents RO, Metadata RO |
 
-Discord : une application bot distincte par profil (un même token sur deux profils connecte le même bot deux fois, ou empêche le multiplexage tant que `gateway.multiplex_profiles` n'est pas posé). Token seul : le bot se connecte puis **refuse tout message** (« No Discord access policy configured ») tant que `DISCORD_ALLOWED_USERS` manque ; l'ajouter, ainsi que `DISCORD_HOME_CHANNEL`, comme le token (champ + ligne) ; jamais `DISCORD_ALLOW_ALL_USERS`.
+Discord : une application bot distincte par profil (un même token sur deux profils connecte le même bot deux fois, ou empêche le multiplexage tant que `gateway.multiplex_profiles` n'est pas posé). Portail développeur, Bot → Privileged Gateway Intents : **Message Content Intent** obligatoire (sinon `PrivilegedIntentsRequired`, `✗ discord failed to connect`) ; Server Members Intent seulement pour des noms d'utilisateur ou `DISCORD_ALLOWED_ROLES`. `DISCORD_ALLOWED_USERS` : ID numériques séparés par des virgules, sans espace ; sans lui, le bot se connecte puis **refuse tout message** (« No Discord access policy configured »). `DISCORD_HOME_CHANNEL` : comme le token (champ + ligne) ; jamais `DISCORD_ALLOW_ALL_USERS`.
 
 GitHub : `HERMES_GITHUB_TOKEN`, pas `GITHUB_TOKEN`/`GH_TOKEN` (Hermes les retire du terminal, même en passthrough). Le terminal et `execute_code` ne le voient que si le `config.yaml` du profil le déclare (`terminal.env_passthrough`) ; Hermes le passe avec la valeur du profil qui exécute, jamais celle d'un autre. Un PAT agit en ton nom : pas d'approbation de tes propres PR.
 
 1. Les jetons dans OpenBao, **avant** le push (saisie masquée, rien d'affiché) :
 
    ```sh
-   read -rs "T?Token bot Discord default : "
-   bao kv patch secret/hermes discord_token_default="$T"
    read -rs "T?Token bot Discord sre-agent : "
    bao kv patch secret/hermes discord_token_sre_agent="$T"
-   read -rs "T?PAT GitHub default : "
-   bao kv patch secret/hermes github_token_default="$T"
    read -rs "T?PAT GitHub sre-agent : "
    bao kv patch secret/hermes github_token_sre_agent="$T"
    unset T
+   read -r "U?ID(s) Discord autorises pour sre-agent : "
+   bao kv patch secret/hermes discord_allowed_users_sre_agent="$U"
+   unset U
    ```
 
 2. Une fois par PVC et par profil, dans son `config.yaml` (hors Git, `chown 10000:10000` si créé en root ; `terminal:` existe déjà, y ajouter la clé). Sans ce bloc, le profil n'a ni Discord ni GitHub, sans erreur visible. Possible avant le push : fichier absent = un log d'échec, Hermes démarre.
@@ -268,7 +267,7 @@ GitHub : `HERMES_GITHUB_TOKEN`, pas `GITHUB_TOKEN`/`GH_TOKEN` (Hermes les retire
    kubectl --context admin@bleu-kalecgos -n hermes get externalsecret hermes-managed hermes-profiles
    kubectl --context admin@bleu-kalecgos -n hermes exec hermes-0 -c hermes -- sh -c \
      'cd /etc/hermes-profiles && grep -cE "^(DISCORD_BOT_TOKEN|HERMES_GITHUB_TOKEN)=" *.env'
-   # attendu : default.env:2  sre-agent.env:2
+   # attendu : sre-agent.env:2 (default désactivé pour le moment)
    kubectl --context admin@bleu-kalecgos -n hermes logs hermes-0 -c hermes --tail 200 | grep -i discord
    ```
 
@@ -278,7 +277,7 @@ GitHub : `HERMES_GITHUB_TOKEN`, pas `GITHUB_TOKEN`/`GH_TOKEN` (Hermes les retire
 
 Avant : `HERMES_GITHUB_TOKEN` managed, un PAT pour tous les profils, aucune config dans le PVC. Après la bascule, un profil sans `secrets.command` perd GitHub sans erreur, et un `HERMES_GITHUB_TOKEN` resté dans un `.env` du PVC (masqué jusque-là) ressort.
 
-1. Créer les deux PAT (droits ci-dessus), puis « Secrets par profil », étape 1.
+1. Créer le PAT de `sre-agent` (droits ci-dessus ; `default` désactivé pour le moment, donc sans GitHub), puis « Secrets par profil », étape 1.
 2. Chercher un `HERMES_GITHUB_TOKEN` resté dans les `.env` d'Hermes (noms de fichiers seulement) :
 
    ```sh
@@ -287,7 +286,7 @@ Avant : `HERMES_GITHUB_TOKEN` managed, un PAT pour tous les profils, aucune conf
    # attendu : rien ; sinon retirer la ligne à la main
    ```
 
-3. « Secrets par profil », étape 2, dans les deux `config.yaml`.
+3. « Secrets par profil », étape 2, dans le `config.yaml` de `sre-agent`.
 4. Push, `SecretSynced` sur `hermes-managed` et `hermes-profiles`, supprimer le pod, puis vérifier : « Secrets par profil », étape 4 ; « Contrôle » de « Secrets » (plus de `HERMES_GITHUB_TOKEN` managed) ; test du webhook Alertmanager (`202`).
 5. Révoquer l'ancien PAT partagé sur GitHub, puis retirer le champ `github_token` de `secret/hermes` (UI OpenBao).
 
