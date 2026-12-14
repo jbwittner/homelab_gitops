@@ -50,7 +50,7 @@ spec:
               # test : JSON brut d'Alertmanager vers Hermes (doc/hermes.md, « Webhook ») ; Alertmanager
               # ne sait pas signer en HMAC, Hermes accepte le jeton en clair de l'en-tête GitLab
               webhook_configs:
-                - url: https://hermes.lan.wittner.tech/webhooks/alertmanager
+                - url: https://hermes.lan.wittner.tech/p/sre-agent/webhooks/alertmanager
                   send_resolved: true
                   http_config:
                     http_headers:

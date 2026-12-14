@@ -82,13 +82,13 @@ Reprendre l'ancien état : dépôt `jbwittner/homelab_hermes` (figé au 2026-10-
 |---|---|
 | Dashboard | <https://hermes.lan.wittner.tech>, connexion Authelia |
 | API | `https://hermes-api.lan.wittner.tech/v1/…`, en-tête `Authorization: Bearer <API_SERVER_KEY>` |
-| Webhooks | `POST https://hermes.lan.wittner.tech/webhooks/<route>` (port `8644`), en-tête `X-Gitlab-Token: <WEBHOOK_SECRET>` |
+| Webhooks | `POST https://hermes.lan.wittner.tech/webhooks/<route>` (profil `default`) ou `/p/<profil>/webhooks/<route>` (port `8644`, préfixe à ouvrir dans `httproute.yaml`), en-tête `X-Gitlab-Token: <WEBHOOK_SECRET>` |
 
 Connexion qui boucle sur la page de login (cookie `Secure` non posé derrière le Gateway) : dans `/opt/data/config.yaml`, `dashboard.trusted_proxies: ["10.244.0.0/16"]` (CIDR pods de kalecgos ; Hermes refuse `0.0.0.0/0`), puis supprimer le pod.
 
 ## Webhook Alertmanager (test)
 
-Alertmanager (malygos) poste chaque notification, en JSON brut, sur la route `alertmanager`. Il ne sait pas signer en HMAC : jeton en clair (`X-Gitlab-Token`, comparaison exacte côté Hermes). Sans `prompt`, Hermes passe tout le JSON à l'agent ; `deliver: log` : réponse dans les logs seulement.
+Alertmanager (malygos) poste chaque notification, en JSON brut, sur la route `alertmanager` du profil `sre-agent` (titre affiché : Agent SRE ; l'URL prend le nom du profil, pas le titre). Il ne sait pas signer en HMAC : jeton en clair (`X-Gitlab-Token`, comparaison exacte côté Hermes). Sans `prompt`, Hermes passe tout le JSON à l'agent ; `deliver: log` : réponse dans les logs seulement.
 
 1. Le même jeton des deux côtés, **avant** le push (champ absent = ExternalSecret en erreur) :
 
@@ -106,6 +106,7 @@ Alertmanager (malygos) poste chaque notification, en JSON brut, sur la route `al
        extra:
          routes:
            alertmanager:
+             profile: sre-agent   # absent = default ; l'URL /p/<profil>/ doit correspondre
              signature: gitlab
              deliver: log
    ```
@@ -115,7 +116,7 @@ Alertmanager (malygos) poste chaque notification, en JSON brut, sur la route `al
 
    ```sh
    kubectl --context admin@bleu-kalecgos -n hermes exec hermes-0 -c hermes -- curl -s http://127.0.0.1:8644/health
-   curl -s -o /dev/null -w "%{http_code}\n" -XPOST https://hermes.lan.wittner.tech/webhooks/alertmanager \
+   curl -s -o /dev/null -w "%{http_code}\n" -XPOST https://hermes.lan.wittner.tech/p/sre-agent/webhooks/alertmanager \
      -H "X-Gitlab-Token: $TOKEN" -H 'Content-Type: application/json' -d '{"test":true}'
    unset TOKEN
    kubectl --context admin@bleu-kalecgos -n hermes logs hermes-0 -c hermes --tail 50

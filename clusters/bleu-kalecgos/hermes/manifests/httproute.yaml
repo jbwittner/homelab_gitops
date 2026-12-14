@@ -11,11 +11,15 @@ spec:
   hostnames:
     - hermes.lan.wittner.tech
   rules:
-    # webhooks entrants sur le même hostname : le relais de malygos passe déjà tous les chemins
+    # webhooks entrants sur le même hostname : le relais de malygos passe déjà tous les chemins ;
+    # /p/<profil>/webhooks : route servie par ce profil (champ profile de la route)
     - matches:
         - path:
             type: PathPrefix
             value: /webhooks
+        - path:
+            type: PathPrefix
+            value: /p/sre-agent/webhooks
       backendRefs:
         - name: hermes
           port: 8644
