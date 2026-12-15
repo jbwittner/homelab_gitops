@@ -24,7 +24,7 @@
 |---|---|
 | `https://grafana.lan.wittner.tech` | Authelia (groupe `admins` → Admin, sinon Viewer) ; utilisateur `admin` en secours |
 | `https://prometheus.lan.wittner.tech` | UI, API ; écriture distante sur `/api/v1/write`, **sans authentification** (LAN) |
-| `https://alertmanager.lan.wittner.tech` | alertes par mail ([relais SMTP](smtp.md)), sur Discord et webhook vers [Hermes](hermes.md) (test), sauf `Watchdog` |
+| `https://alertmanager.lan.wittner.tech` | alertes sur Discord et webhook vers [Hermes](hermes.md) (test), sauf `Watchdog` ; mail ([relais SMTP](smtp.md)) commenté |
 
 ## Destinataire des alertes (une fois)
 

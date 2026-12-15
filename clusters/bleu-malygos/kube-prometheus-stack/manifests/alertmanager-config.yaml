@@ -44,10 +44,11 @@ spec:
           receivers:
             - name: "null"
             - name: mail
-              email_configs:
-                - to: "{{ .email }}"
-                  send_resolved: true
-                  text: '{{ `{{ template "email.texte" . }}` }}'
+              # mail coupé (Discord suffit) ; décommenter pour le rétablir
+              # email_configs:
+              #   - to: "{{ .email }}"
+              #     send_resolved: true
+              #     text: '{{ `{{ template "email.texte" . }}` }}'
               # test : JSON brut d'Alertmanager vers Hermes (doc/hermes.md, « Webhook ») ; Alertmanager
               # ne sait pas signer en HMAC, Hermes accepte le jeton en clair de l'en-tête GitLab.
               # Jeton lu dans un fichier : l'opérateur réécrit `secrets:` en « <secret> » littéral ;
