@@ -8,10 +8,10 @@ Dépôt GitOps de deux clusters Kubernetes, réconciliés par **un seul ArgoCD**
 
 | Cluster | Rôle | Nœuds | Contexte kubectl |
 |---|---|---|---|
-| `bleu-malygos` | infra : ArgoCD, OpenBao, kube-prometheus-stack | 1 (192.168.1.15) | `admin@bleu-malygos` |
-| `bleu-kalecgos` | worker : workloads | 3 (192.168.1.11-13) | `admin@bleu-kalecgos` |
+| `bleu-malygos` | infra : ArgoCD, OpenBao, kube-prometheus-stack | 1 (192.168.1.15) | `bleu-malygos` |
+| `bleu-kalecgos` | worker : workloads | 3 (192.168.1.11-13) | `bleu-kalecgos` |
 
-Talos 1.13, Kubernetes 1.36, Cilium 1.20 sur les deux.
+Talos 1.13, Kubernetes 1.36, Cilium 1.20 sur les deux. Contextes renommés depuis le `admin@<cluster>` de `talosctl kubeconfig` (`kubectl config rename-context admin@bleu-malygos bleu-malygos`).
 
 ## Arborescence
 
@@ -37,7 +37,7 @@ script/                   # scripts .sh, jamais à côté d'un composant
 - Toute commande s'exécute **depuis la racine du dépôt** (chemins relatifs `components/…`, `clusters/…`).
 - Contexte kubectl/helm toujours explicite :
   - commande à jouer sur **les deux clusters** : variables `C`/`CTX` posées en tête de page, puis `--context $CTX`, `clusters/$C/…` ;
-  - commande pour **un seul cluster** : valeurs en dur dans la commande (`--context admin@bleu-malygos`, `clusters/bleu-malygos/…`), pas de variable.
+  - commande pour **un seul cluster** : valeurs en dur dans la commande (`--context bleu-malygos`, `clusters/bleu-malygos/…`), pas de variable.
 
 ## `archive/` : à ignorer
 

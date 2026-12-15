@@ -34,9 +34,9 @@ Rotation : nouvelle clé sur l'App, même commande, supprimer l'ancienne sur Git
 ## Vérifier
 
 ```sh
-kubectl --context admin@bleu-kalecgos -n renovate get externalsecret,cronjob,jobs
-kubectl --context admin@bleu-kalecgos -n renovate create job --from=cronjob/renovate renovate-manuel   # passage immédiat
-kubectl --context admin@bleu-kalecgos -n renovate logs -f job/renovate-manuel
+kubectl --context bleu-kalecgos -n renovate get externalsecret,cronjob,jobs
+kubectl --context bleu-kalecgos -n renovate create job --from=cronjob/renovate renovate-manuel   # passage immédiat
+kubectl --context bleu-kalecgos -n renovate logs -f job/renovate-manuel
 ```
 
 Le log liste les dépôts trouvés (`Autodiscovered repositories`).

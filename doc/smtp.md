@@ -40,8 +40,8 @@ unset PW
 ESO relit toutes les heures. Postfix lit les identifiants au démarrage : après un changement, redémarrer les deux relais.
 
 ```sh
-kubectl --context admin@bleu-malygos -n smtp-relay rollout restart sts/smtp-relay
-kubectl --context admin@bleu-kalecgos -n smtp-relay rollout restart sts/smtp-relay
+kubectl --context bleu-malygos -n smtp-relay rollout restart sts/smtp-relay
+kubectl --context bleu-kalecgos -n smtp-relay rollout restart sts/smtp-relay
 ```
 
 Idem après un changement de `config` dans `values.yaml` (ConfigMap lue au démarrage).
@@ -49,12 +49,12 @@ Idem après un changement de `config` dans `values.yaml` (ConfigMap lue au déma
 ## Tester
 
 ```sh
-kubectl --context admin@bleu-malygos -n smtp-relay exec smtp-relay-0 -c mail -- \
+kubectl --context bleu-malygos -n smtp-relay exec smtp-relay-0 -c mail -- \
   sh -c 'printf "Subject: test relais malygos\n\nok\n" | sendmail -f homelab@wittner.tech moi@example.com'   # remplacer le destinataire
-kubectl --context admin@bleu-malygos -n smtp-relay logs smtp-relay-0 -c mail --tail 20   # status=sent (250 …)
+kubectl --context bleu-malygos -n smtp-relay logs smtp-relay-0 -c mail --tail 20   # status=sent (250 …)
 ```
 
-Même chose avec `admin@bleu-kalecgos`.
+Même chose avec `bleu-kalecgos`.
 
 ## Brancher un service
 

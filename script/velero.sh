@@ -24,7 +24,7 @@ die() { echo "$*" >&2; exit 1; }
 
 ctx() {
   case "$1" in
-    malygos | kalecgos) echo "admin@bleu-$1" ;;
+    malygos | kalecgos) echo "bleu-$1" ;;
     *) die "cluster inconnu : $1 (malygos | kalecgos)" ;;
   esac
 }

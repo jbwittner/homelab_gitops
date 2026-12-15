@@ -12,7 +12,7 @@ Tant qu'OpenBao est scellé, `openbao-0` n'est pas prêt : `openbao-malygos` res
 ## Initialiser (une fois)
 
 ```sh
-kubectl --context admin@bleu-malygos -n openbao exec openbao-0 -- \
+kubectl --context bleu-malygos -n openbao exec openbao-0 -- \
   bao operator init -key-shares=1 -key-threshold=1
 ```
 
@@ -21,7 +21,7 @@ Ranger **Unseal Key 1** et **Initial Root Token** dans le gestionnaire de mots d
 ## Desceller (après l'init et à chaque redémarrage de malygos ou du pod)
 
 ```sh
-kubectl --context admin@bleu-malygos -n openbao exec -it openbao-0 -- bao operator unseal   # clé demandée, non affichée
+kubectl --context bleu-malygos -n openbao exec -it openbao-0 -- bao operator unseal   # clé demandée, non affichée
 ```
 
 ## Appliquer une montée de chart (`OnDelete`)
@@ -29,10 +29,10 @@ kubectl --context admin@bleu-malygos -n openbao exec -it openbao-0 -- bao operat
 Le StatefulSet est en `updateStrategy: OnDelete` : après un merge Renovate, `openbao-0` garde l'ancienne révision et `KubeStatefulSetUpdateNotRolledOut` se déclenche.
 
 ```sh
-kubectl --context admin@bleu-malygos -n openbao get sts openbao \
+kubectl --context bleu-malygos -n openbao get sts openbao \
   -o jsonpath='{.status.updateRevision} {.status.updatedReplicas}/{.status.replicas}{"\n"}'   # 0/1 = à appliquer
-kubectl --context admin@bleu-malygos -n openbao delete pod openbao-0
-kubectl --context admin@bleu-malygos -n openbao exec -it openbao-0 -- bao operator unseal
+kubectl --context bleu-malygos -n openbao delete pod openbao-0
+kubectl --context bleu-malygos -n openbao exec -it openbao-0 -- bao operator unseal
 ```
 
 Scellé entre le redémarrage et l'unseal : External Secrets ne lit plus rien (secrets déjà créés intacts). `currentRevision` reste figé sur la première révision : normal avec `OnDelete`, l'alerte ne regarde que `updatedReplicas`.
@@ -40,8 +40,8 @@ Scellé entre le redémarrage et l'unseal : External Secrets ne lit plus rien (s
 ## Vérifier
 
 ```sh
-kubectl --context admin@bleu-malygos -n openbao exec openbao-0 -- bao status   # Sealed false, HA Mode active
-kubectl --context admin@bleu-malygos -n argocd get application openbao-malygos  # Synced / Healthy
+kubectl --context bleu-malygos -n openbao exec openbao-0 -- bao status   # Sealed false, HA Mode active
+kubectl --context bleu-malygos -n argocd get application openbao-malygos  # Synced / Healthy
 ```
 
 UI : `https://openbao.lan.wittner.tech` ([exposition](exposition.md)), méthode OIDC (Authelia), Username `admin` en secours. CLI : `export BAO_ADDR=https://openbao.lan.wittner.tech`, puis `bao login -method=oidc`.

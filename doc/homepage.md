@@ -21,7 +21,7 @@ Page d'accueil du parc : `https://homepage.lan.wittner.tech`, sur kalecgos (pas 
 ## Vérifier
 
 ```sh
-kubectl --context admin@bleu-kalecgos -n homepage get pods,httproute
+kubectl --context bleu-kalecgos -n homepage get pods,httproute
 curl -sI https://homepage.lan.wittner.tech | head -1      # 200
 ```
 

@@ -11,10 +11,10 @@ Depuis la racine du dépôt, un cluster à la fois :
 
 ```sh
 # malygos
-C=bleu-malygos  CTX=admin@bleu-malygos
+C=bleu-malygos  CTX=bleu-malygos
 
 # kalecgos
-C=bleu-kalecgos CTX=admin@bleu-kalecgos
+C=bleu-kalecgos CTX=bleu-kalecgos
 ```
 
 ## Installer

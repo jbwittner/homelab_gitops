@@ -72,14 +72,14 @@ Le fichier des utilisateurs est lu au démarrage :
 ```sh
 read -rs "PASS?Nouveau mot de passe : "; echo
 bao kv patch secret/authelia user_password_hash="$(docker run --rm ghcr.io/authelia/authelia authelia crypto hash generate argon2 --password "$PASS" | sed -n 's/^Digest: \(\$.*\)/\1/p')"; unset PASS
-kubectl --context admin@bleu-malygos -n authelia annotate externalsecret authelia force-sync=$(date +%s) --overwrite
-kubectl --context admin@bleu-malygos -n authelia delete pod authelia-0
+kubectl --context bleu-malygos -n authelia annotate externalsecret authelia force-sync=$(date +%s) --overwrite
+kubectl --context bleu-malygos -n authelia delete pod authelia-0
 ```
 
 ## Vérifier
 
 ```sh
-kubectl --context admin@bleu-malygos -n authelia get pods,externalsecret,httproute
+kubectl --context bleu-malygos -n authelia get pods,externalsecret,httproute
 curl -s https://auth.lan.wittner.tech/api/health                                   # {"status":"OK"}
 curl -s https://auth.lan.wittner.tech/.well-known/openid-configuration | jq .issuer
 ```

@@ -11,7 +11,7 @@ ArgoCD (malygos) se connecte à l'API de kalecgos (`https://192.168.1.14:6443`) 
 ## 1. Créer le compte sur kalecgos
 
 ```sh
-kubectl --context admin@bleu-kalecgos apply --server-side \
+kubectl --context bleu-kalecgos apply --server-side \
   -f clusters/bleu-kalecgos/argocd-manager/manifests
 ```
 
@@ -20,13 +20,13 @@ kubectl --context admin@bleu-kalecgos apply --server-side \
 Jeton et CA lus dans le Secret du compte, remplis dans le modèle :
 
 ```sh
-TOKEN=$(kubectl --context admin@bleu-kalecgos -n kube-system get secret argocd-manager-token -o jsonpath='{.data.token}' | base64 -d) \
-CADATA=$(kubectl --context admin@bleu-kalecgos -n kube-system get secret argocd-manager-token -o jsonpath='{.data.ca\.crt}') \
+TOKEN=$(kubectl --context bleu-kalecgos -n kube-system get secret argocd-manager-token -o jsonpath='{.data.token}' | base64 -d) \
+CADATA=$(kubectl --context bleu-kalecgos -n kube-system get secret argocd-manager-token -o jsonpath='{.data.ca\.crt}') \
 yq '.stringData.config = ({"bearerToken": strenv(TOKEN), "tlsClientConfig": {"caData": strenv(CADATA)}} | @json)' \
   clusters/bleu-malygos/argocd/manifests/cluster-bleu-kalecgos.secret.example.yaml \
   > clusters/bleu-malygos/argocd/manifests/cluster-bleu-kalecgos.secret.yaml
 
-kubeseal --context admin@bleu-malygos -o yaml \
+kubeseal --context bleu-malygos -o yaml \
   < clusters/bleu-malygos/argocd/manifests/cluster-bleu-kalecgos.secret.yaml \
   > clusters/bleu-malygos/argocd/manifests/cluster-bleu-kalecgos.sealed.yaml
 
@@ -40,7 +40,7 @@ Rotation du jeton : supprimer `kube-system/argocd-manager-token` sur kalecgos (A
 ## Vérifier
 
 ```sh
-kubectl --context admin@bleu-malygos -n argocd get applications   # *-kalecgos Synced / Healthy
+kubectl --context bleu-malygos -n argocd get applications   # *-kalecgos Synced / Healthy
 ```
 
 UI → Settings → Clusters : `bleu-kalecgos` en `Successful`.

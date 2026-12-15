@@ -24,16 +24,16 @@ Les Applications en échec se rattrapent seules (retry sans fin, essai toutes le
 Puis OIDC ArgoCD : une fois le Secret `argocd-oidc` créé, `argocd-server` doit le relire :
 
 ```sh
-kubectl --context admin@bleu-malygos -n argocd get secret argocd-oidc
-kubectl --context admin@bleu-malygos -n argocd rollout restart deploy/argocd-server
+kubectl --context bleu-malygos -n argocd get secret argocd-oidc
+kubectl --context bleu-malygos -n argocd rollout restart deploy/argocd-server
 ```
 
 ## Vérifier
 
 ```sh
-kubectl --context admin@bleu-malygos get clustersecretstore openbao        # Ready True
-kubectl --context admin@bleu-kalecgos get clustersecretstore openbao       # Ready True
-kubectl --context admin@bleu-malygos get externalsecret -A                 # SecretSynced
-kubectl --context admin@bleu-kalecgos get externalsecret -A                # SecretSynced
-kubectl --context admin@bleu-malygos -n argocd get applications            # tout Synced / Healthy
+kubectl --context bleu-malygos get clustersecretstore openbao        # Ready True
+kubectl --context bleu-kalecgos get clustersecretstore openbao       # Ready True
+kubectl --context bleu-malygos get externalsecret -A                 # SecretSynced
+kubectl --context bleu-kalecgos get externalsecret -A                # SecretSynced
+kubectl --context bleu-malygos -n argocd get applications            # tout Synced / Healthy
 ```

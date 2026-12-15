@@ -63,7 +63,7 @@ printf %s "$PW" | bao kv put secret/grafana admin_password=-   # patch si secret
 unset PW
 ```
 
-Changer : même commande ; ESO relit toutes les heures, puis redémarrer Grafana (`kubectl --context admin@bleu-malygos -n monitoring rollout restart deploy/kube-prometheus-stack-grafana`).
+Changer : même commande ; ESO relit toutes les heures, puis redémarrer Grafana (`kubectl --context bleu-malygos -n monitoring rollout restart deploy/kube-prometheus-stack-grafana`).
 
 ## Moniteurs des composants
 
@@ -111,9 +111,9 @@ Modifier : éditer le JSON dans Git (une modification dans l'UI est perdue au re
 ## Vérifier
 
 ```sh
-kubectl --context admin@bleu-malygos -n monitoring get pods,pvc
-kubectl --context admin@bleu-malygos -n monitoring get externalsecret      # SecretSynced
+kubectl --context bleu-malygos -n monitoring get pods,pvc
+kubectl --context bleu-malygos -n monitoring get externalsecret      # SecretSynced
 curl -s https://prometheus.lan.wittner.tech/api/v1/targets?state=unhealthy | jq '.data.activeTargets | length'   # 0
 curl -s 'https://prometheus.lan.wittner.tech/api/v1/query?query=count(up)by(cluster)' | jq -c '.data.result[] | [.metric.cluster, .value[1]]'   # les deux clusters
-kubectl --context admin@bleu-kalecgos -n monitoring logs prom-agent-kube-prometheus-stack-prometheus-0 -c prometheus | grep -i remote   # erreurs d'envoi
+kubectl --context bleu-kalecgos -n monitoring logs prom-agent-kube-prometheus-stack-prometheus-0 -c prometheus | grep -i remote   # erreurs d'envoi
 ```

@@ -64,8 +64,8 @@ WAL archivés en continu et sauvegarde complète chaque nuit par le plugin barma
 ## Vérifier
 
 ```sh
-kubectl --context admin@bleu-malygos -n argocd get application filon-kalecgos
-kubectl --context admin@bleu-kalecgos -n filon get externalsecret,cluster,objectstore,scheduledbackup,backup,pods
+kubectl --context bleu-malygos -n argocd get application filon-kalecgos
+kubectl --context bleu-kalecgos -n filon get externalsecret,cluster,objectstore,scheduledbackup,backup,pods
 curl -s https://filon.lan.wittner.tech/actuator/health    # {"status":"UP"}
 curl -s https://filon.lan.wittner.tech/actuator/info      # commit et heure du build, Java, OS
 ```

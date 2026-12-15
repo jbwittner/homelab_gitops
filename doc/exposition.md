@@ -67,8 +67,8 @@ Backend en HTTPS seulement (Proxmox) : Gateway API n'a pas d'`insecureSkipVerify
 ## Vérifier
 
 ```sh
-kubectl --context admin@bleu-malygos -n gateway get gateway,certificate    # PROGRAMMED True, ADDRESS 192.168.1.80 ; READY True
-kubectl --context admin@bleu-malygos get httproute -A
+kubectl --context bleu-malygos -n gateway get gateway,certificate    # PROGRAMMED True, ADDRESS 192.168.1.80 ; READY True
+kubectl --context bleu-malygos get httproute -A
 dig +short argocd.lan.wittner.tech                  # 192.168.1.80
 curl -sI https://argocd.lan.wittner.tech            # server: envoy
 ```

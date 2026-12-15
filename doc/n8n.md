@@ -65,7 +65,7 @@ Sans le champ, le rôle n'a pas de mot de passe (connexion refusée) et la `Data
 ## Vérifier
 
 ```sh
-kubectl --context admin@bleu-malygos -n argocd get application n8n-kalecgos
-kubectl --context admin@bleu-kalecgos -n n8n get externalsecret,cluster,objectstore,scheduledbackup,backup,pvc,pods
+kubectl --context bleu-malygos -n argocd get application n8n-kalecgos
+kubectl --context bleu-kalecgos -n n8n get externalsecret,cluster,objectstore,scheduledbackup,backup,pvc,pods
 curl -s https://n8n.lan.wittner.tech/healthz              # {"status":"ok"}
 ```

@@ -31,10 +31,10 @@ Un cluster à la fois :
 
 ```sh
 # malygos
-C=bleu-malygos  CTX=admin@bleu-malygos
+C=bleu-malygos  CTX=bleu-malygos
 
 # kalecgos
-C=bleu-kalecgos CTX=admin@bleu-kalecgos
+C=bleu-kalecgos CTX=bleu-kalecgos
 ```
 
 ### CLI : `script/velero.sh`
@@ -61,11 +61,11 @@ kubectl --context $CTX -n velero get ds node-agent           # READY = nb de nœ
 
 ```sh
 # pod du serveur (deploy/velero peut tomber sur un node-agent : mêmes labels)
-P=$(kubectl --context admin@bleu-malygos -n velero get pods -l name=velero -o name)
-kubectl --context admin@bleu-malygos -n velero exec $P -c velero -- \
+P=$(kubectl --context bleu-malygos -n velero get pods -l name=velero -o name)
+kubectl --context bleu-malygos -n velero exec $P -c velero -- \
   /velero backup create --from-schedule openbao --wait
-kubectl --context admin@bleu-malygos -n velero get backups
-kubectl --context admin@bleu-malygos -n velero get podvolumebackups   # Completed
+kubectl --context bleu-malygos -n velero get backups
+kubectl --context bleu-malygos -n velero get podvolumebackups   # Completed
 ```
 
 ### Restaurer OpenBao
@@ -75,12 +75,12 @@ Toujours dans un namespace à part : dans `openbao`, ArgoCD (selfHeal) recrée a
 **1. Restaurer à côté** (testé le 2026-10-24 : données, clé d'unseal et utilisateur `jbwittner` revenus)
 
 ```sh
-P=$(kubectl --context admin@bleu-malygos -n velero get pods -l name=velero -o name)
-kubectl --context admin@bleu-malygos -n velero exec $P -c velero -- /velero backup get
-kubectl --context admin@bleu-malygos -n velero exec $P -c velero -- \
+P=$(kubectl --context bleu-malygos -n velero get pods -l name=velero -o name)
+kubectl --context bleu-malygos -n velero exec $P -c velero -- /velero backup get
+kubectl --context bleu-malygos -n velero exec $P -c velero -- \
   /velero restore create openbao-restore --from-backup <backup> \
   --namespace-mappings openbao:openbao-restore --wait
-kubectl --context admin@bleu-malygos -n openbao-restore exec -it openbao-0 -- bao operator unseal   # clé d'origine
+kubectl --context bleu-malygos -n openbao-restore exec -it openbao-0 -- bao operator unseal   # clé d'origine
 ```
 
 Les copies portent l'annotation de suivi d'ArgoCD : `openbao-malygos` les affiche et reste `Progressing` tant qu'elles sont là.
@@ -88,26 +88,26 @@ Les copies portent l'annotation de suivi d'ArgoCD : `openbao-malygos` les affich
 **2. Remettre en prod** (pas encore testé)
 
 ```sh
-kubectl --context admin@bleu-malygos -n openbao-restore cp openbao-0:/openbao/data/openbao.snap ~/openbao.snap
+kubectl --context bleu-malygos -n openbao-restore cp openbao-0:/openbao/data/openbao.snap ~/openbao.snap
 ```
 
 Sur l'OpenBao de prod (vide après une reconstruction : `bao operator init` + unseal provisoires) :
 
 ```sh
-kubectl --context admin@bleu-malygos -n openbao cp ~/openbao.snap openbao-0:/tmp/openbao.snap
-kubectl --context admin@bleu-malygos -n openbao exec -it openbao-0 -- \
+kubectl --context bleu-malygos -n openbao cp ~/openbao.snap openbao-0:/tmp/openbao.snap
+kubectl --context bleu-malygos -n openbao exec -it openbao-0 -- \
   sh -c 'bao login && bao operator raft snapshot restore -force /tmp/openbao.snap'   # token root provisoire
-kubectl --context admin@bleu-malygos -n openbao exec -it openbao-0 -- bao operator unseal  # clé d'origine
+kubectl --context bleu-malygos -n openbao exec -it openbao-0 -- bao operator unseal  # clé d'origine
 ```
 
 **3. Ménage**
 
 ```sh
-PV=$(kubectl --context admin@bleu-malygos -n openbao-restore get pvc data-openbao-0 -o jsonpath='{.spec.volumeName}')
-kubectl --context admin@bleu-malygos delete namespace openbao-restore
-kubectl --context admin@bleu-malygos -n openebs delete lvmvolume $PV
-kubectl --context admin@bleu-malygos delete pv $PV
-kubectl --context admin@bleu-malygos -n velero exec $P -c velero -- /velero restore delete openbao-restore --confirm
+PV=$(kubectl --context bleu-malygos -n openbao-restore get pvc data-openbao-0 -o jsonpath='{.spec.volumeName}')
+kubectl --context bleu-malygos delete namespace openbao-restore
+kubectl --context bleu-malygos -n openebs delete lvmvolume $PV
+kubectl --context bleu-malygos delete pv $PV
+kubectl --context bleu-malygos -n velero exec $P -c velero -- /velero restore delete openbao-restore --confirm
 command rm ~/openbao.snap
 ```
 
@@ -136,15 +136,15 @@ Côté `homelab_terraform` : `gcp/homelab/cnpg.tf` (bucket `homelab-cnpg-bleu-ka
 Dashboard Grafana `Backups — cnpg` ; à la main :
 
 ```sh
-kubectl --context admin@bleu-kalecgos -n filon get cluster filon-db -o jsonpath='{.status.conditions[?(@.type=="ContinuousArchiving")]}'   # status True
-kubectl --context admin@bleu-kalecgos -n filon get backups                                   # PHASE completed
-kubectl --context admin@bleu-kalecgos -n filon get objectstore filon-db -o jsonpath='{.status}'   # firstRecoverabilityPoint
+kubectl --context bleu-kalecgos -n filon get cluster filon-db -o jsonpath='{.status.conditions[?(@.type=="ContinuousArchiving")]}'   # status True
+kubectl --context bleu-kalecgos -n filon get backups                                   # PHASE completed
+kubectl --context bleu-kalecgos -n filon get objectstore filon-db -o jsonpath='{.status}'   # firstRecoverabilityPoint
 ```
 
 ### Sauvegarde à la main
 
 ```sh
-kubectl --context admin@bleu-kalecgos -n filon create -f - <<'YAML'
+kubectl --context bleu-kalecgos -n filon create -f - <<'YAML'
 apiVersion: postgresql.cnpg.io/v1
 kind: Backup
 metadata:

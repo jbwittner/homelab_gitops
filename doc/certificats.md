@@ -29,14 +29,14 @@ Rotation : nouveau jeton, même commande, supprimer l'ancien dans Cloudflare. ES
 ## Vérifier
 
 ```sh
-kubectl --context admin@bleu-malygos -n cert-manager get externalsecret   # SecretSynced
-kubectl --context admin@bleu-malygos get clusterissuer                    # READY True
+kubectl --context bleu-malygos -n cert-manager get externalsecret   # SecretSynced
+kubectl --context bleu-malygos get clusterissuer                    # READY True
 ```
 
 Certificat jetable (staging, DNS-01 réel) :
 
 ```sh
-kubectl --context admin@bleu-malygos create -f - <<'YAML'
+kubectl --context bleu-malygos create -f - <<'YAML'
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata: {name: cm-test, namespace: default}
@@ -45,8 +45,8 @@ spec:
   dnsNames: [cm-test.lan.wittner.tech]
   issuerRef: {kind: ClusterIssuer, name: letsencrypt-staging}
 YAML
-kubectl --context admin@bleu-malygos -n default get certificate cm-test -w   # READY True (1-2 min)
-kubectl --context admin@bleu-malygos -n default delete certificate,secret cm-test
+kubectl --context bleu-malygos -n default get certificate cm-test -w   # READY True (1-2 min)
+kubectl --context bleu-malygos -n default delete certificate,secret cm-test
 ```
 
-Bloqué : `kubectl --context admin@bleu-malygos -n default describe challenge`.
+Bloqué : `kubectl --context bleu-malygos -n default describe challenge`.

@@ -47,7 +47,7 @@ Les sondes sont **commentées** dans `statefulset.yaml` le temps de l'init (sino
 1. Profil shell (sans lui, l'outil terminal de l'agent perd `/opt/hermes/bin` du `PATH` : `/etc/profile` l'écrase). Jamais de `~/.bash_profile` ni `~/.bash_login` (bash ignorerait `.profile`).
 
    ```sh
-   kubectl --context admin@bleu-kalecgos -n hermes exec -i hermes-0 -c hermes -- sh -s <<'EOF'
+   kubectl --context bleu-kalecgos -n hermes exec -i hermes-0 -c hermes -- sh -s <<'EOF'
    install -d -o 10000 -g 10000 -m 0755 /opt/data/home
    printf 'export PATH="/opt/hermes/bin:/opt/hermes/.venv/bin:$PATH"\n' > /opt/data/home/.profile
    chown 10000:10000 /opt/data/home/.profile
@@ -69,8 +69,8 @@ Les sondes sont **commentées** dans `statefulset.yaml` le temps de l'init (sino
 5. Relancer la gateway sans redémarrer le pod, puis vérifier les deux ports :
 
    ```sh
-   kubectl --context admin@bleu-kalecgos -n hermes exec hermes-0 -c hermes -- /package/admin/s6/command/s6-svc -r /run/service/gateway-default
-   kubectl --context admin@bleu-kalecgos -n hermes exec hermes-0 -c hermes -- sh -c \
+   kubectl --context bleu-kalecgos -n hermes exec hermes-0 -c hermes -- /package/admin/s6/command/s6-svc -r /run/service/gateway-default
+   kubectl --context bleu-kalecgos -n hermes exec hermes-0 -c hermes -- sh -c \
      'for p in 8642 9119; do printf "%s -> " $p; curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:$p/; done'
    # attendu : 8642 -> 404, 9119 -> 302
    ```
@@ -108,7 +108,7 @@ Nouveau bot : son ID se récupère dans Discord (mode développeur, clic droit s
 Mise en place (une fois) : push, sync, force-sync de `hermes-profiles` puis suppression du pod (« Changer un secret ») ; Hermes ne lit `DISCORD_ALLOW_BOTS` qu'au démarrage. Vérifier :
 
 ```sh
-kubectl --context admin@bleu-kalecgos -n hermes exec hermes-0 -c hermes -- grep -c "^DISCORD_ALLOW_BOTS=mentions" /etc/hermes-profiles/sre-agent.env
+kubectl --context bleu-kalecgos -n hermes exec hermes-0 -c hermes -- grep -c "^DISCORD_ALLOW_BOTS=mentions" /etc/hermes-profiles/sre-agent.env
 # attendu : 1
 ```
 
@@ -143,35 +143,35 @@ Champ malygos absent d'OpenBao : `hermes-kubeconfig` n'est pas créé, Hermes d�
 Copier le jeton malygos (après le sync de `rbac-malygos`, et à chaque rotation) ; rien n'est affiché :
 
 ```sh
-TOKEN=$(kubectl --context admin@bleu-malygos -n hermes get secret hermes-token -o jsonpath='{.data.token}' | base64 -d)
-CA_DATA=$(kubectl --context admin@bleu-malygos -n hermes get secret hermes-token -o jsonpath='{.data.ca\.crt}')
+TOKEN=$(kubectl --context bleu-malygos -n hermes get secret hermes-token -o jsonpath='{.data.token}' | base64 -d)
+CA_DATA=$(kubectl --context bleu-malygos -n hermes get secret hermes-token -o jsonpath='{.data.ca\.crt}')
 bao kv patch secret/hermes malygos_token="$TOKEN" malygos_ca="$CA_DATA" >/dev/null
 unset TOKEN CA_DATA
-kubectl --context admin@bleu-kalecgos -n hermes annotate externalsecret hermes-kubeconfig force-sync=$(date +%s) --overwrite
+kubectl --context bleu-kalecgos -n hermes annotate externalsecret hermes-kubeconfig force-sync=$(date +%s) --overwrite
 ```
 
 Sans le `annotate` : effet sous 1 h. Pas de redémarrage du pod (dossier monté, pas `subPath`).
 
-Rotation : `kubectl --context admin@bleu-malygos -n hermes delete secret hermes-token` (révoque l'ancien ; ArgoCD le recrée), puis copier.
+Rotation : `kubectl --context bleu-malygos -n hermes delete secret hermes-token` (révoque l'ancien ; ArgoCD le recrée), puis copier.
 
 Vérifier (attendu : `yes`, `yes`, puis `no` partout) :
 
 ```sh
 C=bleu-kalecgos   # puis bleu-malygos
 AS=system:serviceaccount:hermes:hermes
-kubectl --context admin@$C auth can-i list pods -A --as=$AS
-kubectl --context admin@$C auth can-i list nodes --as=$AS
-kubectl --context admin@$C auth can-i get secrets -A --as=$AS
-kubectl --context admin@$C auth can-i get nodes --subresource=proxy --as=$AS
-kubectl --context admin@$C auth can-i create pods --subresource=exec -A --as=$AS
-kubectl --context admin@$C auth can-i delete pods -A --as=$AS
+kubectl --context $C auth can-i list pods -A --as=$AS
+kubectl --context $C auth can-i list nodes --as=$AS
+kubectl --context $C auth can-i get secrets -A --as=$AS
+kubectl --context $C auth can-i get nodes --subresource=proxy --as=$AS
+kubectl --context $C auth can-i create pods --subresource=exec -A --as=$AS
+kubectl --context $C auth can-i delete pods -A --as=$AS
 ```
 
 Depuis le pod, en uid 10000 comme l'agent (attendu : `SecretSynced`, puis `system:serviceaccount:hermes:hermes` deux fois) :
 
 ```sh
-kubectl --context admin@bleu-kalecgos -n hermes get externalsecret hermes-kubeconfig
-kubectl --context admin@bleu-kalecgos -n hermes exec hermes-0 -c hermes -- setpriv --reuid 10000 --regid 10000 --init-groups env HOME=/opt/data sh -c \
+kubectl --context bleu-kalecgos -n hermes get externalsecret hermes-kubeconfig
+kubectl --context bleu-kalecgos -n hermes exec hermes-0 -c hermes -- setpriv --reuid 10000 --regid 10000 --init-groups env HOME=/opt/data sh -c \
   'for c in bleu-kalecgos bleu-malygos; do /opt/data/.local/bin/kubectl --context $c auth whoami | grep Username; done'
 ```
 
@@ -205,7 +205,7 @@ Choix de l'étage : selon **qui lit** le secret. Un listener (API, webhooks : un
 Contrôle : clés pinées vues par Hermes, aucune redéfinie dans le PVC (noms seulement) :
 
 ```sh
-kubectl --context admin@bleu-kalecgos -n hermes exec hermes-0 -c hermes -- sh -c \
+kubectl --context bleu-kalecgos -n hermes exec hermes-0 -c hermes -- sh -c \
   '/opt/hermes/bin/hermes config show | grep -A1 "managed by"; echo "-- doublons PVC :"; grep -oE "^[A-Z_]+=" /etc/hermes-managed/.env | sed "s/^/^/" | grep -f - /opt/data/.env | cut -d= -f1'
 # attendu : « Managed env keys: API_SERVER_KEY, WEBHOOK_SECRET », rien après « doublons PVC : »
 ```
@@ -218,9 +218,9 @@ Hermes ne lit ses secrets qu'au démarrage : redémarrer le pod. Saisie masquée
 read -rs "V?Valeur : "
 bao kv patch secret/hermes <champ>="$V"
 unset V
-kubectl --context admin@bleu-kalecgos -n hermes annotate externalsecret hermes-managed force-sync=$(date +%s) --overwrite    # secret commun
-kubectl --context admin@bleu-kalecgos -n hermes annotate externalsecret hermes-profiles force-sync=$(date +%s) --overwrite   # secret par profil
-kubectl --context admin@bleu-kalecgos -n hermes delete pod hermes-0
+kubectl --context bleu-kalecgos -n hermes annotate externalsecret hermes-managed force-sync=$(date +%s) --overwrite    # secret commun
+kubectl --context bleu-kalecgos -n hermes annotate externalsecret hermes-profiles force-sync=$(date +%s) --overwrite   # secret par profil
+kubectl --context bleu-kalecgos -n hermes delete pod hermes-0
 ```
 
 ## Secrets par profil
@@ -272,11 +272,11 @@ GitHub : `HERMES_GITHUB_TOKEN`, pas `GITHUB_TOKEN`/`GH_TOKEN` (Hermes les retire
 4. Vérifier (noms seulement) :
 
    ```sh
-   kubectl --context admin@bleu-kalecgos -n hermes get externalsecret hermes-managed hermes-profiles
-   kubectl --context admin@bleu-kalecgos -n hermes exec hermes-0 -c hermes -- sh -c \
+   kubectl --context bleu-kalecgos -n hermes get externalsecret hermes-managed hermes-profiles
+   kubectl --context bleu-kalecgos -n hermes exec hermes-0 -c hermes -- sh -c \
      'cd /etc/hermes-profiles && grep -cE "^(DISCORD_BOT_TOKEN|HERMES_GITHUB_TOKEN)=" *.env'
    # attendu : sre-agent.env:2 (default désactivé pour le moment)
-   kubectl --context admin@bleu-kalecgos -n hermes logs hermes-0 -c hermes --tail 200 | grep -i discord
+   kubectl --context bleu-kalecgos -n hermes logs hermes-0 -c hermes --tail 200 | grep -i discord
    ```
 
    Discord, token seul : une ligne « No Discord access policy configured » **par profil** = token chargé ; aucune pour `sre-agent` = son fichier n'est pas lu. Dans Discord, les deux bots apparaissent en ligne. GitHub : demander à l'agent de chaque profil `test -n "$HERMES_GITHUB_TOKEN" && echo set || echo unset` (attendu : `set`).
@@ -289,7 +289,7 @@ Avant : `HERMES_GITHUB_TOKEN` managed, un PAT pour tous les profils, aucune conf
 2. Chercher un `HERMES_GITHUB_TOKEN` resté dans les `.env` d'Hermes (noms de fichiers seulement) :
 
    ```sh
-   kubectl --context admin@bleu-kalecgos -n hermes exec hermes-0 -c hermes -- sh -c \
+   kubectl --context bleu-kalecgos -n hermes exec hermes-0 -c hermes -- sh -c \
      'grep -l "^HERMES_GITHUB_TOKEN=" /opt/data/.env /opt/data/profiles/*/.env 2>/dev/null; true'
    # attendu : rien ; sinon retirer la ligne à la main
    ```
@@ -303,12 +303,12 @@ Avant : `HERMES_GITHUB_TOKEN` managed, un PAT pour tous les profils, aucune conf
 SQLite local, aucune clé ni service externe. Une fois par PVC :
 
 ```sh
-kubectl --context admin@bleu-kalecgos -n hermes exec -i hermes-0 -c hermes -- sh -s <<'EOF'
+kubectl --context bleu-kalecgos -n hermes exec -i hermes-0 -c hermes -- sh -s <<'EOF'
 export PATH="/opt/hermes/bin:/opt/hermes/.venv/bin:$PATH"
 hermes config set memory.provider holographic
 chown 10000:10000 /opt/data/config.yaml
 EOF
-kubectl --context admin@bleu-kalecgos -n hermes delete pod hermes-0
+kubectl --context bleu-kalecgos -n hermes delete pod hermes-0
 ```
 
 | Point | |
@@ -322,9 +322,9 @@ kubectl --context admin@bleu-kalecgos -n hermes delete pod hermes-0
 `volumeClaimTemplates` immuable et sans effet sur le PVC existant : deux opérations.
 
 ```sh
-kubectl --context admin@bleu-kalecgos -n hermes delete statefulset hermes --cascade=orphan   # après le commit ; ArgoCD le recrée
-kubectl --context admin@bleu-kalecgos -n hermes patch pvc data-hermes-0 -p '{"spec":{"resources":{"requests":{"storage":"20Gi"}}}}'
-kubectl --context admin@bleu-kalecgos -n hermes get pvc data-hermes-0 -w                      # FileSystemResizePending se résout seul
+kubectl --context bleu-kalecgos -n hermes delete statefulset hermes --cascade=orphan   # après le commit ; ArgoCD le recrée
+kubectl --context bleu-kalecgos -n hermes patch pvc data-hermes-0 -p '{"spec":{"resources":{"requests":{"storage":"20Gi"}}}}'
+kubectl --context bleu-kalecgos -n hermes get pvc data-hermes-0 -w                      # FileSystemResizePending se résout seul
 ```
 
 ## Repartir de zéro
@@ -332,7 +332,7 @@ kubectl --context admin@bleu-kalecgos -n hermes get pvc data-hermes-0 -w        
 Tout est perdu (pour récupérer : restauration Velero, [sauvegardes](sauvegardes.md)). `kubectl scale` est annulé par ArgoCD : `replicas: 0` par commit, puis :
 
 ```sh
-kubectl --context admin@bleu-kalecgos -n hermes delete pvc data-hermes-0   # irréversible
+kubectl --context bleu-kalecgos -n hermes delete pvc data-hermes-0   # irréversible
 ```
 
 `replicas: 1` par commit, puis « Premier boot sur PVC neuf ».
@@ -340,7 +340,7 @@ kubectl --context admin@bleu-kalecgos -n hermes delete pvc data-hermes-0   # irr
 ## Vérifier
 
 ```sh
-kubectl --context admin@bleu-kalecgos -n hermes get sts,pod,pvc,externalsecret,httproute
-kubectl --context admin@bleu-kalecgos -n hermes logs hermes-0 -f
-kubectl --context admin@bleu-kalecgos -n velero get schedule hermes
+kubectl --context bleu-kalecgos -n hermes get sts,pod,pvc,externalsecret,httproute
+kubectl --context bleu-kalecgos -n hermes logs hermes-0 -f
+kubectl --context bleu-kalecgos -n velero get schedule hermes
 ```

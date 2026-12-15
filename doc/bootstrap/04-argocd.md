@@ -37,7 +37,7 @@ yq '.stringData.githubAppPrivateKey = strenv(KEY)' \
   clusters/bleu-malygos/argocd/manifests/github-app.secret.example.yaml \
   > clusters/bleu-malygos/argocd/manifests/github-app.secret.yaml
 
-kubeseal --context admin@bleu-malygos -o yaml \
+kubeseal --context bleu-malygos -o yaml \
   < clusters/bleu-malygos/argocd/manifests/github-app.secret.yaml \
   > clusters/bleu-malygos/argocd/manifests/github-app.sealed.yaml
 
@@ -49,13 +49,13 @@ Commit + push du `.sealed.yaml`. Changer de clé : [rotation](#rotation-de-la-cl
 ## 3. Installer
 
 ```sh
-kubectl --context admin@bleu-malygos apply --server-side --force-conflicts \
+kubectl --context bleu-malygos apply --server-side --force-conflicts \
   -k clusters/bleu-malygos/argocd/manifests
 
-kubectl --context admin@bleu-malygos -n argocd rollout status deploy/argocd-repo-server
-kubectl --context admin@bleu-malygos -n argocd rollout status statefulset/argocd-application-controller
+kubectl --context bleu-malygos -n argocd rollout status deploy/argocd-repo-server
+kubectl --context bleu-malygos -n argocd rollout status statefulset/argocd-application-controller
 
-kubectl --context admin@bleu-malygos apply \
+kubectl --context bleu-malygos apply \
   -f clusters/bleu-malygos/apps.app.yaml -f clusters/bleu-kalecgos/apps.app.yaml
 ```
 
@@ -69,7 +69,7 @@ Erreurs attendues au premier boot :
 ## Vérifier
 
 ```sh
-kubectl --context admin@bleu-malygos -n argocd get applications    # *-malygos Synced / Healthy
+kubectl --context bleu-malygos -n argocd get applications    # *-malygos Synced / Healthy
 ```
 
 Interface : `https://argocd.lan.wittner.tech` ([exposition](../exposition.md)), connexion Authelia (après l'[étape 6](06-openbao.md)), `admin` en secours. CLI : `argocd login argocd.lan.wittner.tech --grpc-web`.
@@ -77,7 +77,7 @@ Interface : `https://argocd.lan.wittner.tech` ([exposition](../exposition.md)), 
 Avant la Gateway (premier boot) :
 
 ```sh
-kubectl --context admin@bleu-malygos -n argocd port-forward svc/argocd-server 8080:80
+kubectl --context bleu-malygos -n argocd port-forward svc/argocd-server 8080:80
 ```
 
 `http://localhost:8080` (`server.insecure` : TLS terminé au Gateway).
@@ -99,7 +99,7 @@ unset PASS
 Sceller :
 
 ```sh
-kubeseal --context admin@bleu-malygos -o yaml \
+kubeseal --context bleu-malygos -o yaml \
   < clusters/bleu-malygos/argocd/manifests/admin-password.secret.yaml \
   > clusters/bleu-malygos/argocd/manifests/admin-password.sealed.yaml
 command rm clusters/bleu-malygos/argocd/manifests/admin-password.secret.yaml
@@ -108,7 +108,7 @@ command rm clusters/bleu-malygos/argocd/manifests/admin-password.secret.yaml
 Commit + push. Une fois le nouveau mot de passe accepté :
 
 ```sh
-kubectl --context admin@bleu-malygos -n argocd delete secret argocd-initial-admin-secret
+kubectl --context bleu-malygos -n argocd delete secret argocd-initial-admin-secret
 ```
 
 Changer de mot de passe : refaire la section (nouveau hash, nouvelle date).
@@ -131,14 +131,14 @@ Clé perdue, exposée ou supprimée côté GitHub. Symptôme : `401 Unauthorized
 4. Commit + push **avant** d'appliquer : dès l'accès retrouvé, `argocd-malygos` (selfHeal) réapplique ce qui est dans Git.
 5. Attendre 1 min (cache de résolution de `main` du repo-server = `timeout.reconciliation`, sinon il ressert l'ancien commit), puis :
    ```sh
-   kubectl --context admin@bleu-malygos apply -f clusters/bleu-malygos/argocd/manifests/github-app.sealed.yaml
+   kubectl --context bleu-malygos apply -f clusters/bleu-malygos/argocd/manifests/github-app.sealed.yaml
    ```
 6. Supprimer l'ancienne clé sur GitHub si elle y est encore.
 
 Vérifier :
 
 ```sh
-kubectl --context admin@bleu-malygos -n argocd logs deploy/argocd-repo-server --since=2m | grep -c 401   # 0
-kubectl --context admin@bleu-malygos -n argocd get application argocd-malygos -o jsonpath='{.status.sync.revision}'; echo
+kubectl --context bleu-malygos -n argocd logs deploy/argocd-repo-server --since=2m | grep -c 401   # 0
+kubectl --context bleu-malygos -n argocd get application argocd-malygos -o jsonpath='{.status.sync.revision}'; echo
 git rev-parse origin/main                                                                                 # même commit
 ```

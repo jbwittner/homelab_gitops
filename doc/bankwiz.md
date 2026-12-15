@@ -28,9 +28,9 @@ Prérequis côté bankwiz : secret Actions `GITOPS_TOKEN` (PAT fine-grained, Con
 ## Vérifier
 
 ```sh
-kubectl --context admin@bleu-malygos -n argocd get application bankwiz-dev-kalecgos
-kubectl --context admin@bleu-kalecgos -n bankwiz-dev get externalsecret,cluster,pods
-kubectl --context admin@bleu-kalecgos -n bankwiz-dev logs deploy/bankwiz | grep -i "generated security password"   # mot de passe Basic de user
+kubectl --context bleu-malygos -n argocd get application bankwiz-dev-kalecgos
+kubectl --context bleu-kalecgos -n bankwiz-dev get externalsecret,cluster,pods
+kubectl --context bleu-kalecgos -n bankwiz-dev logs deploy/bankwiz | grep -i "generated security password"   # mot de passe Basic de user
 curl -s https://bankwiz-dev.lan.wittner.tech/actuator/health    # {"status":"UP"}
 ```
 
