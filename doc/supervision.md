@@ -14,8 +14,8 @@
 | `components/kube-prometheus-stack/manifests/namespace.yaml` | `monitoring`, PSA `privileged` (node-exporter) |
 | `clusters/bleu-malygos/kube-prometheus-stack/values.yaml` | stockage, rétention, réception, routes, Grafana sans état |
 | `clusters/bleu-kalecgos/kube-prometheus-stack/values.yaml` | agent (`PrometheusAgent`), envoi vers `prometheus.lan.wittner.tech` ; sans Grafana, Alertmanager ni règles |
-| `clusters/bleu-malygos/kube-prometheus-stack/manifests/alertmanager-config.yaml` | `ExternalSecret` : config Alertmanager entière, depuis `secret/alertmanager` (`email`, `hermes_webhook_token`) |
-| `clusters/bleu-malygos/kube-prometheus-stack/manifests/alertmanager-templates.yaml` | partie texte des mails d'alerte ([smtp](smtp.md)) |
+| `clusters/bleu-malygos/kube-prometheus-stack/manifests/alertmanager-config.yaml` | `ExternalSecret` : config Alertmanager entière, depuis `secret/alertmanager` (`email`, `discord_webhook_url`) |
+| `clusters/bleu-malygos/kube-prometheus-stack/manifests/alertmanager-templates.yaml` | partie texte des mails d'alerte ([smtp](smtp.md)) ; texte Discord hors embed, avec la mention de l'agent SRE ([Hermes](hermes.md)) |
 | `clusters/bleu-malygos/kube-prometheus-stack/manifests/grafana-admin.yaml` | `ExternalSecret` : mot de passe admin depuis `secret/grafana` (`admin_password`) |
 | `clusters/bleu-malygos/kube-prometheus-stack/manifests/dashboard-*.yaml` | dashboards custom, dossier `Wittnerlab` |
 | `clusters/<nom>/kube-prometheus-stack/kube-prometheus-stack.app.yaml` | `kube-prometheus-stack-<cluster-court>` |
@@ -24,7 +24,7 @@
 |---|---|
 | `https://grafana.lan.wittner.tech` | Authelia (groupe `admins` → Admin, sinon Viewer) ; utilisateur `admin` en secours |
 | `https://prometheus.lan.wittner.tech` | UI, API ; écriture distante sur `/api/v1/write`, **sans authentification** (LAN) |
-| `https://alertmanager.lan.wittner.tech` | alertes sur Discord et webhook vers [Hermes](hermes.md) (test), sauf `Watchdog` ; mail ([relais SMTP](smtp.md)) commenté |
+| `https://alertmanager.lan.wittner.tech` | alertes sur Discord, l'agent SRE d'[Hermes](hermes.md) mentionné à l'ouverture, sauf `Watchdog` ; mail ([relais SMTP](smtp.md)) commenté |
 
 ## Destinataire des alertes (une fois)
 

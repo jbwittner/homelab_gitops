@@ -39,9 +39,6 @@ alertmanager:
     configSecret: alertmanager-config
     configMaps:
       - alertmanager-templates
-    # jeton du webhook Hermes, lu en fichier (manifests/alertmanager-config.yaml)
-    secrets:
-      - alertmanager-config
     storage:
       volumeClaimTemplate:
         spec:

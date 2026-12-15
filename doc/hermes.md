@@ -91,45 +91,33 @@ Reprendre l'ancien état : dépôt `jbwittner/homelab_hermes` (figé au 2026-10-
 
 Connexion qui boucle sur la page de login (cookie `Secure` non posé derrière le Gateway) : dans `/opt/data/config.yaml`, `dashboard.trusted_proxies: ["10.244.0.0/16"]` (CIDR pods de kalecgos ; Hermes refuse `0.0.0.0/0`), puis supprimer le pod.
 
-## Webhook Alertmanager (test)
+## Alertes Alertmanager (Discord)
 
-Alertmanager (malygos) poste chaque notification, en JSON brut, sur la route `alertmanager` du profil `sre-agent` (titre affiché : Agent SRE ; l'URL prend le nom du profil, pas le titre). Il ne sait pas signer en HMAC : jeton en clair (`X-Gitlab-Token`, comparaison exacte côté Hermes). Sans `prompt`, Hermes passe tout le JSON à l'agent ; `deliver: log` : réponse dans les logs seulement.
+Alertmanager (malygos) poste les alertes dans le salon Discord par webhook. À l'ouverture d'une alerte, le texte placé hors embed (modèle `discord.contenu`, `clusters/bleu-malygos/kube-prometheus-stack/manifests/alertmanager-templates.yaml`) mentionne le bot de `sre-agent` et liste les alertes. L'agent répond dans le salon.
 
-1. Le même jeton des deux côtés, **avant** le push (champ absent = ExternalSecret en erreur) :
+| Point | |
+|---|---|
+| Mention | `<@ID>` du bot écrit en dur dans le modèle (ID public, pas un secret). Une mention placée dans l'embed ne notifie personne, et Hermes ne lit pas les embeds : l'alerte doit être dans ce texte |
+| Admission | Hermes traite un message de webhook comme un message de bot (`webhook_id`) : `DISCORD_ALLOW_BOTS=mentions` dans `sre-agent.env` (`profiles.externalsecret.yaml`). Défaut `none` : message ignoré, sans log. `DISCORD_ALLOWED_USERS` ne s'applique pas aux bots |
+| Résolution | texte vide, aucune mention : l'agent n'est pas relancé |
+| Répétition | nouvelle mention, donc nouvelle réponse dans le salon : toutes les 12 h (`repeat_interval`) tant que l'alerte dure, et à chaque alerte ajoutée au groupe |
+| Risque | labels et annotations arrivent dans le prompt : injection possible. Tout webhook ou bot du serveur qui mentionne le bot pilote l'agent, ce qui inclut quiconque a l'URL du webhook Discord |
 
-   ```sh
-   read -r "TOKEN?Jeton webhook : "
-   bao kv patch secret/hermes webhook_secret="$TOKEN"
-   bao kv patch secret/alertmanager hermes_webhook_token="$TOKEN"
-   ```
+Nouveau bot : son ID se récupère dans Discord (mode développeur, clic droit sur le bot → Copier l'identifiant) et remplace l'ancien dans le modèle.
 
-2. Route dans `/opt/data/config.yaml` (hors Git, `chown 10000:10000` si créé en root) ; secret absent = `WEBHOOK_SECRET` :
+Mise en place (une fois) : push, sync, force-sync de `hermes-profiles` puis suppression du pod (« Changer un secret ») ; Hermes ne lit `DISCORD_ALLOW_BOTS` qu'au démarrage. Vérifier :
 
-   ```yaml
-   platforms:
-     webhook:
-       extra:
-         routes:
-           alertmanager:
-             profile: sre-agent   # absent = default ; l'URL /p/<profil>/ doit correspondre
-             signature: gitlab
-             deliver: log
-   ```
+```sh
+kubectl --context admin@bleu-kalecgos -n hermes exec hermes-0 -c hermes -- grep -c "^DISCORD_ALLOW_BOTS=mentions" /etc/hermes-profiles/sre-agent.env
+# attendu : 1
+```
 
-3. Push, sync, puis supprimer le pod (le Secret peut arriver après le redémarrage dû au ConfigMap).
-4. Vérifier : adaptateur vivant (`{"status": "ok", ...}`), puis `202` et l'appel dans les logs :
+Bout en bout : l'alerte factice de [supervision](supervision.md), puis une réponse de l'agent dans le salon.
 
-   ```sh
-   kubectl --context admin@bleu-kalecgos -n hermes exec hermes-0 -c hermes -- curl -s http://127.0.0.1:8644/health
-   curl -s -o /dev/null -w "%{http_code}\n" -XPOST https://hermes.lan.wittner.tech/p/sre-agent/webhooks/alertmanager \
-     -H "X-Gitlab-Token: $TOKEN" -H 'Content-Type: application/json' -d '{"test":true}'
-   unset TOKEN
-   kubectl --context admin@bleu-kalecgos -n hermes logs hermes-0 -c hermes --tail 50
-   ```
+Ancien webhook direct (JSON brut sur `/p/sre-agent/webhooks/alertmanager`), à retirer une fois, hors Git :
 
-   `404` : route absente ou mauvais jeton. Bout en bout : l'alerte factice de [supervision](supervision.md) ; config prise par Alertmanager : `webhook_configs` visible dans <https://alertmanager.lan.wittner.tech/#/status>.
-
-Chaque notification (et chaque résolution) lance l'agent, labels et annotations dans son prompt : injection possible, `deliver: log` ne limite que la sortie. Tout le LAN joint la route : quiconque a le jeton pilote l'agent. Après le test, jeton fort (`openssl rand -hex 32`, les deux champs) ou retrait.
+1. La route `alertmanager` sous `platforms.webhook.extra.routes` dans `/opt/data/config.yaml`, puis supprimer le pod.
+2. Le champ `hermes_webhook_token` de `secret/alertmanager` (UI OpenBao). `webhook_secret` de `secret/hermes` reste : secret par défaut des routes webhook.
 
 ## Accès Kubernetes (lecture)
 
@@ -203,7 +191,7 @@ Choix de l'étage : selon **qui lit** le secret. Un listener (API, webhooks : un
 | Secret | Étage | Champ de `secret/hermes` | Pourquoi |
 |---|---|---|---|
 | `API_SERVER_KEY` | managed + variable du conteneur | `api_server_key` | clé du listener API (profil `default`). Variable : sans elle, le script de démarrage de l'image (`docker/stage2-hook.sh`) en génère une dans `/opt/data/.env` ; managed : cette clé-là ne reprend jamais la main. Coût : un profil nommé n'a pas sa propre clé, `/p/<profil>/v1` reste fermé (amont : une clé par profil) |
-| `WEBHOOK_SECRET` | managed | `webhook_secret` | secret par défaut de toutes les routes webhook, `alertmanager` de `sre-agent` comprise ; une route sans secret fait refuser le démarrage à l'adaptateur |
+| `WEBHOOK_SECRET` | managed | `webhook_secret` | secret par défaut de toutes les routes webhook ; une route sans secret fait refuser le démarrage à l'adaptateur |
 | `DISCORD_BOT_TOKEN` | par profil | `discord_token_<profil>` | un bot par profil |
 | `HERMES_GITHUB_TOKEN` | par profil | `github_token_<profil>` | un PAT par profil, aux droits du profil |
 
@@ -249,7 +237,7 @@ Chaque profil charge son propre fichier par la source de secrets **command** d'H
 | Profil | `config.yaml` | Discord | GitHub : PAT fine-grained, dépôts choisis, 90 j |
 |---|---|---|---|
 | `default` | `/opt/data/config.yaml` | **désactivé pour le moment** (commenté dans `profiles.externalsecret.yaml`) : ni Discord ni GitHub ; prévu `discord_token_default` | prévu `github_token_default` : Issues RW, Pull requests RW, Contents RO, Metadata RO, Projects RW (sinon PAT classic `repo` + `project`) |
-| `sre-agent` | `/opt/data/profiles/sre-agent/config.yaml` | `discord_token_sre_agent`, `discord_allowed_users_sre_agent` | `github_token_sre_agent` : Issues RW, Contents RO, Metadata RO |
+| `sre-agent` | `/opt/data/profiles/sre-agent/config.yaml` | `discord_token_sre_agent`, `discord_allowed_users_sre_agent` ; `DISCORD_ALLOW_BOTS=mentions` en dur (« Alertes Alertmanager ») | `github_token_sre_agent` : Issues RW, Contents RO, Metadata RO |
 
 Discord : une application bot distincte par profil (un même token sur deux profils connecte le même bot deux fois, ou empêche le multiplexage tant que `gateway.multiplex_profiles` n'est pas posé). Portail développeur, Bot → Privileged Gateway Intents : **Message Content Intent** obligatoire (sinon `PrivilegedIntentsRequired`, `✗ discord failed to connect`) ; Server Members Intent seulement pour des noms d'utilisateur ou `DISCORD_ALLOWED_ROLES`. `DISCORD_ALLOWED_USERS` : ID numériques séparés par des virgules, sans espace ; sans lui, le bot se connecte puis **refuse tout message** (« No Discord access policy configured »). `DISCORD_HOME_CHANNEL` : comme le token (champ + ligne) ; jamais `DISCORD_ALLOW_ALL_USERS`.
 
@@ -307,7 +295,7 @@ Avant : `HERMES_GITHUB_TOKEN` managed, un PAT pour tous les profils, aucune conf
    ```
 
 3. « Secrets par profil », étape 2, dans le `config.yaml` de `sre-agent`.
-4. Push, `SecretSynced` sur `hermes-managed` et `hermes-profiles`, supprimer le pod, puis vérifier : « Secrets par profil », étape 4 ; « Contrôle » de « Secrets » (plus de `HERMES_GITHUB_TOKEN` managed) ; test du webhook Alertmanager (`202`).
+4. Push, `SecretSynced` sur `hermes-managed` et `hermes-profiles`, supprimer le pod, puis vérifier : « Secrets par profil », étape 4 ; « Contrôle » de « Secrets » (plus de `HERMES_GITHUB_TOKEN` managed).
 5. Révoquer l'ancien PAT partagé sur GitHub, puis retirer le champ `github_token` de `secret/hermes` (UI OpenBao).
 
 ## Mémoire (holographic)

@@ -1,4 +1,5 @@
-# Partie texte des mails d'alerte (la partie HTML reste le modèle par défaut d'Alertmanager)
+# Partie texte des mails d'alerte (la partie HTML reste le modèle par défaut d'Alertmanager) et
+# texte Discord hors embed (l'embed reste celui d'Alertmanager)
 # Monté par alertmanagerSpec.configMaps dans /etc/alertmanager/configmaps/alertmanager-templates/
 apiVersion: v1
 kind: ConfigMap
@@ -20,4 +21,17 @@ data:
 
     {{ end -}}
     Alertmanager : {{ .ExternalURL }}/#/alerts
+    {{- end }}
+  # Texte hors embed du message Discord, à l'ouverture seulement (résolution : vide, rien n'est
+  # mentionné). Mentionne le bot de l'agent SRE d'Hermes (ID public du bot, pas un secret) : il ne lit
+  # pas les embeds, l'alerte doit donc être ici. Discord coupe à 2000 caractères.
+  discord.tmpl: |
+    {{ define "discord.contenu" -}}
+    {{ if eq .Status "firing" -}}
+    <@1582175988203397192> alerte(s) en cours :
+    {{ range .Alerts.Firing -}}
+    - {{ .Labels.alertname }} ({{ .Labels.severity }}), cluster {{ .Labels.cluster }}, namespace {{ .Labels.namespace }}
+    {{- with .Annotations.summary }} : {{ . }}{{ else }}{{ with .Annotations.description }} : {{ . }}{{ end }}{{ end }}
+    {{ end -}}
+    {{- end }}
     {{- end }}
