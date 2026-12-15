@@ -1,5 +1,6 @@
 # Configuration Alertmanager entière, rendue par ESO : le destinataire (secret/alertmanager,
-# champ email) reste dans OpenBao, le dépôt est public. Lue via alertmanagerSpec.configSecret.
+# champ email) et l'URL du webhook Discord (champ discord_webhook_url) restent dans OpenBao,
+# le dépôt est public. Lue via alertmanagerSpec.configSecret.
 # Envoi par le relais du cluster (doc/smtp.md) : sans authentification ni TLS.
 # Partie texte du mail : modèle alertmanager-templates.yaml (HTML : celui d'Alertmanager).
 # Accolades d'Alertmanager protégées du moteur d'ESO par une chaîne brute entre accents graves.
@@ -58,6 +59,10 @@ spec:
                     http_headers:
                       X-Gitlab-Token:
                         files: [/etc/alertmanager/secrets/alertmanager-config/hermes_webhook_token]
+              # URL en clair dans la config : l'opérateur la type en simple chaîne, il ne la masque pas
+              discord_configs:
+                - webhook_url: "{{ .discord_webhook_url }}"
+                  send_resolved: true
           templates:
             - /etc/alertmanager/configmaps/alertmanager-templates/*.tmpl
           # celles du chart : une alerte plus grave masque les moins graves du même nom
@@ -82,3 +87,7 @@ spec:
       remoteRef:
         key: alertmanager
         property: hermes_webhook_token
+    - secretKey: discord_webhook_url
+      remoteRef:
+        key: alertmanager
+        property: discord_webhook_url

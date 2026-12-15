@@ -24,7 +24,7 @@
 |---|---|
 | `https://grafana.lan.wittner.tech` | Authelia (groupe `admins` → Admin, sinon Viewer) ; utilisateur `admin` en secours |
 | `https://prometheus.lan.wittner.tech` | UI, API ; écriture distante sur `/api/v1/write`, **sans authentification** (LAN) |
-| `https://alertmanager.lan.wittner.tech` | alertes par mail ([relais SMTP](smtp.md)) et webhook vers [Hermes](hermes.md) (test), sauf `Watchdog` |
+| `https://alertmanager.lan.wittner.tech` | alertes par mail ([relais SMTP](smtp.md)), sur Discord et webhook vers [Hermes](hermes.md) (test), sauf `Watchdog` |
 
 ## Destinataire des alertes (une fois)
 
@@ -36,7 +36,15 @@ bao kv put secret/alertmanager email="$EMAIL"
 unset EMAIL
 ```
 
-Changer : `bao kv patch secret/alertmanager email="$EMAIL"` (`put` effacerait `hermes_webhook_token`). ESO relit toutes les heures ; Alertmanager recharge seul (pas de redémarrage).
+Changer : `bao kv patch secret/alertmanager email="$EMAIL"` (`put` effacerait les autres champs). ESO relit toutes les heures ; Alertmanager recharge seul (pas de redémarrage).
+
+Salon Discord : URL du webhook (Paramètres du salon → Intégrations → Webhooks). Quiconque a l'URL peut poster dans le salon.
+
+```sh
+read -rs "URL?URL du webhook Discord : "
+bao kv patch secret/alertmanager discord_webhook_url="$URL"
+unset URL
+```
 
 Tester : une alerte factice, envoyée après `group_wait` (30 s).
 
