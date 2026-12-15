@@ -18,7 +18,7 @@ spec:
     spec:
       # l'agent exécute du code décidé par un LLM : compte en LECTURE seule, sans Secrets ni exec
       # (components/rbac, Application rbac-kalecgos). Jeton projeté, courte
-      # durée, renouvelé par le kubelet.
+      # durée, renouvelé par le kubelet ; utilisé par le contexte bleu-kalecgos du kubeconfig.
       serviceAccountName: hermes
       automountServiceAccountToken: true
       # pas de runAsNonRoot : s6-overlay démarre en root, chown /opt/data, puis passe en 10000
@@ -89,6 +89,11 @@ spec:
             - name: profiles
               mountPath: /etc/hermes-profiles
               readOnly: true
+            # kubeconfig à deux contextes (kubeconfig.externalsecret.yaml), KUBECONFIG dans hermes.env ;
+            # dossier entier et pas subPath : un nouveau jeton malygos arrive sans redémarrage
+            - name: kube
+              mountPath: /etc/hermes-kube
+              readOnly: true
       volumes:
         - name: managed
           secret:
@@ -102,6 +107,12 @@ spec:
         - name: profiles
           secret:
             secretName: hermes-profiles
+            optional: true
+        # optional : un champ malygos absent d'OpenBao ne bloque pas le démarrage d'Hermes, seul le
+        # kubeconfig manque (doc/hermes.md « Accès Kubernetes »)
+        - name: kube
+          secret:
+            secretName: hermes-kubeconfig
             optional: true
   # immuable : y toucher impose de supprimer le StatefulSet en --cascade=orphan ; la taille ne
   # vaut que pour un PVC à créer

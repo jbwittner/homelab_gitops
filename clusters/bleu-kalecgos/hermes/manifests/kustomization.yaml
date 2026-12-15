@@ -7,6 +7,7 @@ resources:
   - namespace.yaml
   - externalsecret.yaml
   - profiles.externalsecret.yaml
+  - kubeconfig.externalsecret.yaml
   - statefulset.yaml
   - service.yaml
   - httproute.yaml

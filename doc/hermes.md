@@ -8,6 +8,7 @@
 | `clusters/bleu-kalecgos/hermes/manifests/statefulset.yaml` | 1 réplica, PVC 15 Gi `openebs-lvm` sur `/opt/data`, aucun initContainer |
 | `clusters/bleu-kalecgos/hermes/manifests/config/hermes.env` | variables non secrètes (API, dashboard, OIDC) → ConfigMap `hermes-vars` |
 | `clusters/bleu-kalecgos/hermes/manifests/externalsecret.yaml` | `secret/hermes` → Secret `hermes-managed`, fichier `.env` de la couche managed : secrets communs (voir « Secrets ») |
+| `clusters/bleu-kalecgos/hermes/manifests/kubeconfig.externalsecret.yaml` | Secret `hermes-kubeconfig` sur `/etc/hermes-kube` : kubeconfig à deux contextes (voir « Accès Kubernetes ») |
 | `clusters/bleu-kalecgos/hermes/manifests/profiles.externalsecret.yaml` | `secret/hermes` → Secret `hermes-profiles`, un `<profil>.env` par profil sur `/etc/hermes-profiles` : Discord, GitHub (voir « Secrets par profil ») |
 | `clusters/bleu-kalecgos/hermes/manifests/httproute.yaml` | `hermes.lan.wittner.tech` → dashboard, `hermes-api.lan.wittner.tech` → API |
 | `clusters/bleu-malygos/external-services/manifests/hermes.yaml` | relais des deux hostnames vers kalecgos |
@@ -26,7 +27,7 @@
 | Dashboard | refuse de démarrer sans fournisseur d'auth sur un bind non-loopback ; ici OIDC Authelia |
 | Messagerie | un token invalide fait sortir toute la gateway (et l'API avec). Pas de messagerie voulue = variable absente, jamais de placeholder |
 | État | tout dans `/opt/data` (`config.yaml`, skills, mémoire, `auth.json`, sessions) ; seul filet : Velero. PVC neuf = vide |
-| Secrets | tout `hermes-managed` est lisible par l'agent et vaut pour tous les profils ; tout `hermes-profiles` est lisible par l'agent de n'importe quel profil (même pod) : jetons aux droits restreints seulement |
+| Secrets | tout `hermes-managed` est lisible par l'agent et vaut pour tous les profils ; tout `hermes-profiles` est lisible par l'agent de n'importe quel profil (même pod) : jetons aux droits restreints seulement ; idem `hermes-kubeconfig` (lecture seule) |
 | PVC RWO | rollout avec coupure |
 
 ## Avant le premier sync (une fois)
@@ -140,10 +141,16 @@ Compte `system:serviceaccount:hermes:hermes`, mêmes manifestes sur les deux clu
 | `hermes-read` | nœuds, PV, StorageClasses, CRDs, RBAC, webhooks ; CRDs Cilium, Gateway API, cert-manager, External Secrets, CNPG, Velero (sans `downloadrequests`), OpenEBS, Prometheus, ArgoCD |
 | Aucune écriture | ni `create`, ni `patch`, ni `delete` |
 
-| Cluster | Jeton |
-|---|---|
-| kalecgos | celui du pod (`serviceAccountName: hermes`), projeté, renouvelé seul |
-| malygos | Secret `hermes/hermes-token` (longue durée), copié à la main dans `secret/hermes` |
+Dans le pod : `KUBECONFIG=/etc/hermes-kube/config` (`hermes.env`), Secret `hermes-kubeconfig` (`kubeconfig.externalsecret.yaml`).
+
+| Contexte | Serveur | Jeton |
+|---|---|---|
+| `bleu-kalecgos` (défaut) | `https://kubernetes.default.svc` | celui du pod (`tokenFile`), projeté, renouvelé seul ; rien dans OpenBao |
+| `bleu-malygos` | `https://192.168.1.15:6443` | Secret `hermes/hermes-token` de malygos (longue durée), copié à la main dans `secret/hermes` (`malygos_token`, `malygos_ca`) |
+
+Champ malygos absent d'OpenBao : `hermes-kubeconfig` n'est pas créé, Hermes démarre sans kubeconfig.
+
+`KUBECONFIG` passe dans le terminal, pas dans `execute_code` (liste de préfixes sûrs) : pour un client Python Kubernetes, ajouter `KUBECONFIG` à `terminal.env_passthrough` du `config.yaml` du profil.
 
 Copier le jeton malygos (après le sync de `rbac-malygos`, et à chaque rotation) ; rien n'est affiché :
 
@@ -152,7 +159,10 @@ T=$(kubectl --context admin@bleu-malygos -n hermes get secret hermes-token -o js
 CA=$(kubectl --context admin@bleu-malygos -n hermes get secret hermes-token -o jsonpath='{.data.ca\.crt}')
 bao kv patch secret/hermes malygos_token="$T" malygos_ca="$CA"
 unset T CA
+kubectl --context admin@bleu-kalecgos -n hermes annotate externalsecret hermes-kubeconfig force-sync=$(date +%s) --overwrite
 ```
+
+Sans le `annotate` : effet sous 1 h. Pas de redémarrage du pod (dossier monté, pas `subPath`).
 
 Rotation : `kubectl --context admin@bleu-malygos -n hermes delete secret hermes-token` (révoque l'ancien ; ArgoCD le recrée), puis copier.
 
@@ -168,6 +178,16 @@ kubectl --context admin@$C auth can-i get nodes --subresource=proxy --as=$AS
 kubectl --context admin@$C auth can-i create pods --subresource=exec -A --as=$AS
 kubectl --context admin@$C auth can-i delete pods -A --as=$AS
 ```
+
+Depuis le pod, en uid 10000 comme l'agent (attendu : `SecretSynced`, puis `system:serviceaccount:hermes:hermes` deux fois) :
+
+```sh
+kubectl --context admin@bleu-kalecgos -n hermes get externalsecret hermes-kubeconfig
+kubectl --context admin@bleu-kalecgos -n hermes exec hermes-0 -c hermes -- setpriv --reuid 10000 --regid 10000 --init-groups env HOME=/opt/data sh -c \
+  'for c in bleu-kalecgos bleu-malygos; do /opt/data/.local/bin/kubectl --context $c auth whoami | grep Username; done'
+```
+
+Par l'agent lui-même (Discord, `sre-agent`) : `kubectl --context bleu-malygos auth whoami` et `kubectl --context bleu-kalecgos get nodes`.
 
 ## Secrets
 
