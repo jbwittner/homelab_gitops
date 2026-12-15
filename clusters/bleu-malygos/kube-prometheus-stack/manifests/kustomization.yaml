@@ -17,3 +17,4 @@ resources:
   - dashboard-ressources-pods.yaml
   - dashboard-ressources-volumes.yaml
   - dashboard-alertes.yaml
+  - test-crashloop.yaml   # TEMPORAIRE : test d'alerte
