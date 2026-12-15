@@ -155,10 +155,10 @@ Champ malygos absent d'OpenBao : `hermes-kubeconfig` n'est pas créé, Hermes d�
 Copier le jeton malygos (après le sync de `rbac-malygos`, et à chaque rotation) ; rien n'est affiché :
 
 ```sh
-T=$(kubectl --context admin@bleu-malygos -n hermes get secret hermes-token -o jsonpath='{.data.token}' | base64 -d)
-CA=$(kubectl --context admin@bleu-malygos -n hermes get secret hermes-token -o jsonpath='{.data.ca\.crt}')
-bao kv patch secret/hermes malygos_token="$T" malygos_ca="$CA"
-unset T CA
+TOKEN=$(kubectl --context admin@bleu-malygos -n hermes get secret hermes-token -o jsonpath='{.data.token}' | base64 -d)
+CA_DATA=$(kubectl --context admin@bleu-malygos -n hermes get secret hermes-token -o jsonpath='{.data.ca\.crt}')
+bao kv patch secret/hermes malygos_token="$TOKEN" malygos_ca="$CA_DATA" >/dev/null
+unset TOKEN CA_DATA
 kubectl --context admin@bleu-kalecgos -n hermes annotate externalsecret hermes-kubeconfig force-sync=$(date +%s) --overwrite
 ```
 
@@ -258,11 +258,11 @@ GitHub : `HERMES_GITHUB_TOKEN`, pas `GITHUB_TOKEN`/`GH_TOKEN` (Hermes les retire
 1. Les jetons dans OpenBao, **avant** le push (saisie masquée, rien d'affiché) :
 
    ```sh
-   read -rs "T?Token bot Discord sre-agent : "
-   bao kv patch secret/hermes discord_token_sre_agent="$T"
-   read -rs "T?PAT GitHub sre-agent : "
-   bao kv patch secret/hermes github_token_sre_agent="$T"
-   unset T
+   read -rs "V?Token bot Discord sre-agent : "
+   bao kv patch secret/hermes discord_token_sre_agent="$V"
+   read -rs "V?PAT GitHub sre-agent : "
+   bao kv patch secret/hermes github_token_sre_agent="$V"
+   unset V
    read -r "U?ID(s) Discord autorises pour sre-agent : "
    bao kv patch secret/hermes discord_allowed_users_sre_agent="$U"
    unset U
