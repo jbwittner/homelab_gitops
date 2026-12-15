@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: homepage
-          image: ghcr.io/gethomepage/homepage:v2.60.0
+          image: ghcr.io/gethomepage/homepage:v2.9.1
           env:
             # Homepage refuse tout autre Host (protection DNS rebinding) ; les probes TCP ne sont pas concernées
             - name: HOMEPAGE_ALLOWED_HOSTS
