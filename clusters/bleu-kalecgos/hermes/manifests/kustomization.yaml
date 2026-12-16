@@ -8,6 +8,7 @@ resources:
   - externalsecret.yaml
   - profiles.externalsecret.yaml
   - kubeconfig.externalsecret.yaml
+  - github-app-agent-sre.externalsecret.yaml
   - statefulset.yaml
   - service.yaml
   - httproute.yaml

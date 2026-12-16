@@ -94,6 +94,11 @@ spec:
             - name: kube
               mountPath: /etc/hermes-kube
               readOnly: true
+            # GitHub App de l'agent SRE (github-app-agent-sre.externalsecret.yaml) : app-id,
+            # installation-id, private-key.pem ; dossier entier, une rotation arrive sans redémarrage
+            - name: github-app-agent-sre
+              mountPath: /run/secrets/github-app/agent-sre
+              readOnly: true
       volumes:
         - name: managed
           secret:
@@ -113,6 +118,12 @@ spec:
         - name: kube
           secret:
             secretName: hermes-kubeconfig
+            optional: true
+        # optional : un champ github_app_* absent d'OpenBao ne bloque pas le démarrage d'Hermes,
+        # seul le dossier reste vide
+        - name: github-app-agent-sre
+          secret:
+            secretName: github-app-agent-sre
             optional: true
   # immuable : y toucher impose de supprimer le StatefulSet en --cascade=orphan ; la taille ne
   # vaut que pour un PVC à créer

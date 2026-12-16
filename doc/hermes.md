@@ -10,6 +10,7 @@
 | `clusters/bleu-kalecgos/hermes/manifests/externalsecret.yaml` | `secret/hermes` → Secret `hermes-managed`, fichier `.env` de la couche managed : secrets communs (voir « Secrets ») |
 | `clusters/bleu-kalecgos/hermes/manifests/kubeconfig.externalsecret.yaml` | Secret `hermes-kubeconfig` sur `/etc/hermes-kube` : kubeconfig à deux contextes (voir « Accès Kubernetes ») |
 | `clusters/bleu-kalecgos/hermes/manifests/profiles.externalsecret.yaml` | `secret/hermes` → Secret `hermes-profiles`, un `<profil>.env` par profil sur `/etc/hermes-profiles` : Discord, GitHub (voir « Secrets par profil ») |
+| `clusters/bleu-kalecgos/hermes/manifests/github-app-agent-sre.externalsecret.yaml` | `secret/hermes` → Secret `github-app-agent-sre` sur `/run/secrets/github-app/agent-sre` : GitHub App de l'agent SRE (voir « GitHub App de l'agent SRE ») |
 | `clusters/bleu-kalecgos/hermes/manifests/httproute.yaml` | `hermes.lan.wittner.tech` → dashboard, `hermes-api.lan.wittner.tech` → API |
 | `clusters/bleu-malygos/external-services/manifests/hermes.yaml` | relais des deux hostnames vers kalecgos |
 | `clusters/bleu-malygos/authelia/manifests/config/clients.yml` | client OIDC `hermes` (public, PKCE) |
@@ -280,6 +281,42 @@ GitHub : `HERMES_GITHUB_TOKEN`, pas `GITHUB_TOKEN`/`GH_TOKEN` (Hermes les retire
    ```
 
    Discord, token seul : une ligne « No Discord access policy configured » **par profil** = token chargé ; aucune pour `sre-agent` = son fichier n'est pas lu. Dans Discord, les deux bots apparaissent en ligne. GitHub : demander à l'agent de chaque profil `test -n "$HERMES_GITHUB_TOKEN" && echo set || echo unset` (attendu : `set`).
+
+## GitHub App de l'agent SRE
+
+Secret `github-app-agent-sre` (`github-app-agent-sre.externalsecret.yaml`), monté en lecture seule sur `/run/secrets/github-app/agent-sre`, un fichier par clé. Hors `.env` : la clé privée est multiligne.
+
+| Fichier | Champ de `secret/hermes` | Valeur |
+|---|---|---|
+| `app-id` | `github_app_id_sre_agent` | identifiant de la GitHub App |
+| `installation-id` | `github_app_installation_id_sre_agent` | identifiant de l'installation (tous les dépôts sur le même compte) ; fin d'URL de `github.com/settings/installations/<ID>` |
+| `private-key.pem` | `github_app_private_key_sre_agent` | clé privée de l'App (PEM) |
+
+| Règle | |
+|---|---|
+| Volume | `optional` : un champ absent d'OpenBao laisse le dossier vide, Hermes démarre |
+| Rotation | dossier monté, pas `subPath` : nouvelle valeur visible sans redémarrage (sous 1 h, ou `force-sync`) |
+| Isolation | lisible par l'agent de **n'importe quel** profil (même pod, même uid) : installation sur les seuls dépôts utiles, droits minimaux |
+
+Saisie (avant le push ; rien d'affiché, `@` lit la clé depuis le fichier téléchargé) :
+
+```sh
+read -r "V?App ID : "
+bao kv patch secret/hermes github_app_id_sre_agent="$V"
+read -r "V?Installation ID : "
+bao kv patch secret/hermes github_app_installation_id_sre_agent="$V"
+unset V
+bao kv patch secret/hermes github_app_private_key_sre_agent=@chemin/vers/cle.private-key.pem >/dev/null
+rm chemin/vers/cle.private-key.pem
+kubectl --context bleu-kalecgos -n hermes annotate externalsecret github-app-agent-sre force-sync=$(date +%s) --overwrite
+```
+
+Vérifier (noms seulement ; attendu : `SecretSynced`, puis `app-id installation-id private-key.pem`) :
+
+```sh
+kubectl --context bleu-kalecgos -n hermes get externalsecret github-app-agent-sre
+kubectl --context bleu-kalecgos -n hermes exec hermes-0 -c hermes -- ls /run/secrets/github-app/agent-sre
+```
 
 ## Migration : GitHub hors de la couche managed (une fois)
 
