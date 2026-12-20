@@ -26,7 +26,7 @@ spec:
         fsGroup: 10000
       containers:
         - name: hermes
-          image: nousresearch/hermes-agent:v1.0.2
+          image: nousresearch/hermes-agent:v1.0.3
           # pas de command : l'ENTRYPOINT lance s6 (supervision, dashboard, drop de privilèges)
           args: ["gateway", "run"]
           # secrets : pas ici, fichier managed (volume ci-dessous, externalsecret.yaml) et fichiers
