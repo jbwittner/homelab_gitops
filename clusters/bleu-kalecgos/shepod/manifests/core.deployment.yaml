@@ -45,6 +45,12 @@ spec:
                 secretKeyRef:
                   name: shepod-core-tokens
                   key: tokens
+            # jeton de la page de connexion : OpenBao secret/shepod, champ front_token ; sans lui le core ne démarre pas
+            - name: SHEPOD_FRONT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: shepod-front-token
+                  key: token
           ports:
             - name: http
               containerPort: 8080

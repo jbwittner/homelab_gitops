@@ -8,11 +8,11 @@ Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod
 | `clusters/bleu-kalecgos/shepod/manifests/config/core.env` | config non secrète du core (ports) → ConfigMap `shepod-core-config` |
 | `clusters/bleu-kalecgos/shepod/manifests/config/agent-<n>.env` | config non secrète d'un agent (`SHEPOD_AGENT_NAME`, port, URL du core) → ConfigMap `shepod-agent-<n>-config` ; port et URL du core répétés dans chaque fichier |
 | `clusters/bleu-kalecgos/shepod/manifests/database.yaml` | `Cluster` CNPG `shepod-db` (1 instance, 5 Gi, sans sauvegarde) + `PodMonitor` |
-| `clusters/bleu-kalecgos/shepod/manifests/core.deployment.yaml` | core, 1 réplica en `Recreate` ; `SHEPOD_DATABASE_URL` = clé `uri` du Secret CNPG `shepod-db-app` ; `SHEPOD_CORE_TOKENS` ; racine en lecture seule |
+| `clusters/bleu-kalecgos/shepod/manifests/core.deployment.yaml` | core, 1 réplica en `Recreate` ; `SHEPOD_DATABASE_URL` = clé `uri` du Secret CNPG `shepod-db-app` ; `SHEPOD_CORE_TOKENS` ; `SHEPOD_FRONT_TOKEN` ; racine en lecture seule |
 | `clusters/bleu-kalecgos/shepod/manifests/core.service.yaml` | `shepod-core` : 8080 (front, API), 8081 (WebSocket des agents, non routé) |
 | `clusters/bleu-kalecgos/shepod/manifests/agents.statefulset.yaml` | un StatefulSet mono-réplica par agent, PVC 10 Gi `openebs-lvm` sur `/home/node`, `fsGroup: 1000` |
 | `clusters/bleu-kalecgos/shepod/manifests/agents.service.yaml` | `shepod-agents`, headless, 8082 (`/livez`, `/readyz`, `/status`) |
-| `clusters/bleu-kalecgos/shepod/manifests/externalsecret.yaml` | `secret/shepod` (OpenBao) : champs `agent_<n>_token` → Secret `shepod-core-tokens` (`agent-1=…,agent-2=…,agent-3=…`) et Secrets `shepod-agent-<n>` |
+| `clusters/bleu-kalecgos/shepod/manifests/externalsecret.yaml` | `secret/shepod` (OpenBao) : champs `agent_<n>_token` → Secret `shepod-core-tokens` (`agent-1=…,agent-2=…,agent-3=…`) et Secrets `shepod-agent-<n>` ; champ `front_token` → Secret `shepod-front-token` |
 | `clusters/bleu-kalecgos/shepod/manifests/httproute.yaml` | `shepod.lan.wittner.tech` → core 8080 |
 | `clusters/bleu-malygos/external-services/manifests/shepod.yaml` | relais de `shepod.lan.wittner.tech` vers kalecgos |
 | `script/shepod-update.sh` | passe core et agents au dernier tag publié, puis commite |
@@ -21,7 +21,8 @@ Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod
 
 | Point | |
 |---|---|
-| Exposition | LAN seulement : Shepod n'a pas encore de login, et pas de forward-auth sur la Gateway Cilium |
+| Exposition | LAN seulement : une page de connexion à jeton unique (`SHEPOD_FRONT_TOKEN`), pas de comptes ; pas de forward-auth sur la Gateway Cilium |
+| Connexion | cookie de session `Secure` (HTTPS obligatoire, fourni par la Gateway), valable 30 jours, signé avec le jeton : changer `front_token` déconnecte tout le monde |
 | Un core | registre des agents en mémoire : `replicas: 1`, `Recreate` (jamais deux cores face aux mêmes agents) |
 | Un pod par agent | le core refuse une seconde instance vivante du même agent : un StatefulSet par agent, jamais `replicas: 2` |
 | Disque des agents | `/home/node` (worktrees, sessions), jetable : pas de Velero. PVC neuf = vide (l'image n'y met rien) |
@@ -32,7 +33,7 @@ Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod
 
 ## Secrets (OpenBao)
 
-Un secret, `secret/shepod`, un jeton par agent. Jetons hexadécimaux (sans virgule ni espace : ce sont les séparateurs de `SHEPOD_CORE_TOKENS`) :
+Un secret, `secret/shepod` : un jeton par agent, et `front_token`, le jeton à coller sur la page de connexion. Jetons hexadécimaux (sans virgule ni espace : ce sont les séparateurs de `SHEPOD_CORE_TOKENS`) :
 
 ```sh
 export BAO_ADDR=https://openbao.lan.wittner.tech
@@ -40,10 +41,13 @@ bao login -method=oidc
 bao kv put secret/shepod \
   agent_1_token="$(openssl rand -hex 32)" \
   agent_2_token="$(openssl rand -hex 32)" \
-  agent_3_token="$(openssl rand -hex 32)"
+  agent_3_token="$(openssl rand -hex 32)" \
+  front_token="$(openssl rand -hex 32)"
 ```
 
-Sans ces champs, les Secrets `shepod-core-tokens` et `shepod-agent-<n>` manquent et les pods restent en `CreateContainerConfigError`.
+Sur un `secret/shepod` existant, ajouter un champ sans toucher aux autres : `bao kv patch secret/shepod front_token="$(openssl rand -hex 32)"` (`put` remplace tout le secret). Lire le jeton pour se connecter : `bao kv get -field=front_token secret/shepod`.
+
+Sans ces champs, les Secrets `shepod-core-tokens`, `shepod-agent-<n>` et `shepod-front-token` manquent et les pods restent en `CreateContainerConfigError`.
 
 Après un changement de jeton (ESO resynchronise dans l'heure) :
 
@@ -79,5 +83,5 @@ Le script réécrit les lignes `image:` (`tag@sha256:…`) et commite `chore(she
 ```sh
 kubectl --context bleu-kalecgos -n shepod get cluster,pods
 kubectl --context bleu-kalecgos -n shepod logs deploy/shepod-core | tail
-curl -s https://shepod.lan.wittner.tech/api/agents      # les trois agents, online
+curl -s -o /dev/null -w "%{http_code}\n" https://shepod.lan.wittner.tech/api/agents   # 401 sans session : la connexion est active
 ```
