@@ -1,0 +1,58 @@
+# shepod tourne sur kalecgos : relais vers la Gateway de kalecgos (192.168.1.85, HTTPS), le
+# wildcard DNS *.lan envoyant tout sur malygos. Certificat de kalecgos (Let's Encrypt) vérifié
+# avec la racine ISRG Root X1 (isrg-root-x1.crt, ConfigMap via kustomization.yaml).
+apiVersion: v1
+kind: Service
+metadata:
+  name: shepod
+spec:
+  ports:
+    - name: https
+      port: 443
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: shepod
+  labels:
+    kubernetes.io/service-name: shepod
+    endpointslice.kubernetes.io/managed-by: argocd
+addressType: IPv4
+ports:
+  - name: https
+    port: 443
+endpoints:
+  - addresses:
+      - 192.168.1.85
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: shepod
+spec:
+  targetRefs:
+    - group: ""
+      kind: Service
+      name: shepod
+  validation:
+    caCertificateRefs:
+      - group: ""
+        kind: ConfigMap
+        name: isrg-root-x1
+    # SNI et nom vérifié : couvert par le wildcard *.lan.wittner.tech de kalecgos
+    hostname: shepod.lan.wittner.tech
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: shepod
+spec:
+  parentRefs:
+    - name: lan
+      namespace: gateway
+  hostnames:
+    - shepod.lan.wittner.tech
+  rules:
+    - backendRefs:
+        - name: shepod
+          port: 443

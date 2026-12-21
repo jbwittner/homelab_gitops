@@ -1,0 +1,13 @@
+# Shepod (appli maison, un seul env) : core, 3 agents, base CNPG, jetons OpenBao
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: shepod
+resources:
+  - namespace.yaml
+  - database.yaml
+  - externalsecret.yaml
+  - core.deployment.yaml
+  - core.service.yaml
+  - agents.statefulset.yaml
+  - agents.service.yaml
+  - httproute.yaml

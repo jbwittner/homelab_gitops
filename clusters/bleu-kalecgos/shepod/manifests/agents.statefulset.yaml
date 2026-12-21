@@ -1,0 +1,209 @@
+# Agents de Shepod : un StatefulSet mono-réplica par agent (le core refuse une seconde instance
+# vivante du même agent), disque /home/node (PVC RWO). Disque jetable : pas de sauvegarde Velero.
+# Lignes image : Renovate ou script/shepod-update.sh, même tag que le core.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: shepod-agent-1
+spec:
+  serviceName: shepod-agents
+  replicas: 1
+  revisionHistoryLimit: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: shepod-agent
+      app.kubernetes.io/instance: agent-1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: shepod-agent
+        app.kubernetes.io/instance: agent-1
+    spec:
+      # PVC créé en root : le groupe 1000 (node) le rend inscriptible par l'agent
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: agent
+          image: ghcr.io/jbwittner/shepod-agent:main-20261221170855-dae4a6d@sha256:ac4d27ad7bebd515137f361d20789a0967a9ce1410dcd0dec77a2a0eb891ccfc
+          env:
+            - name: SHEPOD_AGENT_NAME
+              value: agent-1
+            - name: SHEPOD_CORE_URL
+              value: ws://shepod-core:8081
+            # même valeur que l'entrée agent-1 de SHEPOD_CORE_TOKENS : OpenBao secret/shepod
+            - name: SHEPOD_CORE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: shepod-agent-1
+                  key: token
+          ports:
+            - name: http
+              containerPort: 8082
+          # /livez ne dépend jamais du core ; /readyz 503 tant qu'il manque le jeton
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: http
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          volumeMounts:
+            - name: home
+              mountPath: /home/node
+  # immuable : y toucher impose de supprimer le StatefulSet en --cascade=orphan ; la taille ne
+  # vaut que pour un PVC à créer
+  volumeClaimTemplates:
+    - metadata:
+        name: home
+      spec:
+        storageClassName: openebs-lvm
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 10Gi
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: shepod-agent-2
+spec:
+  serviceName: shepod-agents
+  replicas: 1
+  revisionHistoryLimit: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: shepod-agent
+      app.kubernetes.io/instance: agent-2
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: shepod-agent
+        app.kubernetes.io/instance: agent-2
+    spec:
+      # PVC créé en root : le groupe 1000 (node) le rend inscriptible par l'agent
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: agent
+          image: ghcr.io/jbwittner/shepod-agent:main-20261221170855-dae4a6d@sha256:ac4d27ad7bebd515137f361d20789a0967a9ce1410dcd0dec77a2a0eb891ccfc
+          env:
+            - name: SHEPOD_AGENT_NAME
+              value: agent-2
+            - name: SHEPOD_CORE_URL
+              value: ws://shepod-core:8081
+            # même valeur que l'entrée agent-2 de SHEPOD_CORE_TOKENS : OpenBao secret/shepod
+            - name: SHEPOD_CORE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: shepod-agent-2
+                  key: token
+          ports:
+            - name: http
+              containerPort: 8082
+          # /livez ne dépend jamais du core ; /readyz 503 tant qu'il manque le jeton
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: http
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          volumeMounts:
+            - name: home
+              mountPath: /home/node
+  # immuable : y toucher impose de supprimer le StatefulSet en --cascade=orphan ; la taille ne
+  # vaut que pour un PVC à créer
+  volumeClaimTemplates:
+    - metadata:
+        name: home
+      spec:
+        storageClassName: openebs-lvm
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 10Gi
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: shepod-agent-3
+spec:
+  serviceName: shepod-agents
+  replicas: 1
+  revisionHistoryLimit: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: shepod-agent
+      app.kubernetes.io/instance: agent-3
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: shepod-agent
+        app.kubernetes.io/instance: agent-3
+    spec:
+      # PVC créé en root : le groupe 1000 (node) le rend inscriptible par l'agent
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: agent
+          image: ghcr.io/jbwittner/shepod-agent:main-20261221170855-dae4a6d@sha256:ac4d27ad7bebd515137f361d20789a0967a9ce1410dcd0dec77a2a0eb891ccfc
+          env:
+            - name: SHEPOD_AGENT_NAME
+              value: agent-3
+            - name: SHEPOD_CORE_URL
+              value: ws://shepod-core:8081
+            # même valeur que l'entrée agent-3 de SHEPOD_CORE_TOKENS : OpenBao secret/shepod
+            - name: SHEPOD_CORE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: shepod-agent-3
+                  key: token
+          ports:
+            - name: http
+              containerPort: 8082
+          # /livez ne dépend jamais du core ; /readyz 503 tant qu'il manque le jeton
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: http
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          volumeMounts:
+            - name: home
+              mountPath: /home/node
+  # immuable : y toucher impose de supprimer le StatefulSet en --cascade=orphan ; la taille ne
+  # vaut que pour un PVC à créer
+  volumeClaimTemplates:
+    - metadata:
+        name: home
+      spec:
+        storageClassName: openebs-lvm
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 10Gi
