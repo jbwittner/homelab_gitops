@@ -20,6 +20,9 @@ spec:
     spec:
       securityContext:
         runAsNonRoot: true
+        # USER node de l'image (uid 1000) : le kubelet ne peut vérifier runAsNonRoot que sur un uid numérique
+        runAsUser: 1000
+        runAsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
       containers:
