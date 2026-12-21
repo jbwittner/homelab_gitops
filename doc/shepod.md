@@ -1,0 +1,82 @@
+# Shepod (appli maison)
+
+Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod), public) : un **core** (API, front, WebSocket des agents), sa base PostgreSQL par CloudNativePG, et trois **agents** (`agent-1`, `agent-2`, `agent-3`). Un seul env, namespace `shepod`, composant à plat (`shepod.app.yaml` + `manifests/`). Référence amont : [installation](https://github.com/jbwittner/shepod/blob/main/docs/installation.md), [configuration](https://github.com/jbwittner/shepod/blob/main/docs/configuration.md).
+
+| Fichier | Rôle |
+|---|---|
+| `clusters/bleu-kalecgos/shepod/shepod.app.yaml` | `shepod-kalecgos`, namespace `shepod` (images publiques : pas de `ghcr-pull`) |
+| `clusters/bleu-kalecgos/shepod/manifests/config/core.env` | config non secrète du core (ports) → ConfigMap `shepod-core-config` |
+| `clusters/bleu-kalecgos/shepod/manifests/config/agent.env` | config non secrète commune aux agents (port, URL du core) → ConfigMap `shepod-agent-config` ; le nom de chaque agent reste dans son StatefulSet |
+| `clusters/bleu-kalecgos/shepod/manifests/database.yaml` | `Cluster` CNPG `shepod-db` (1 instance, 5 Gi, sans sauvegarde) + `PodMonitor` |
+| `clusters/bleu-kalecgos/shepod/manifests/core.deployment.yaml` | core, 1 réplica en `Recreate` ; `SHEPOD_DATABASE_URL` = clé `uri` du Secret CNPG `shepod-db-app` ; `SHEPOD_CORE_TOKENS` ; racine en lecture seule |
+| `clusters/bleu-kalecgos/shepod/manifests/core.service.yaml` | `shepod-core` : 8080 (front, API), 8081 (WebSocket des agents, non routé) |
+| `clusters/bleu-kalecgos/shepod/manifests/agents.statefulset.yaml` | un StatefulSet mono-réplica par agent, PVC 10 Gi `openebs-lvm` sur `/home/node`, `fsGroup: 1000` |
+| `clusters/bleu-kalecgos/shepod/manifests/agents.service.yaml` | `shepod-agents`, headless, 8082 (`/livez`, `/readyz`, `/status`) |
+| `clusters/bleu-kalecgos/shepod/manifests/externalsecret.yaml` | `secret/shepod` (OpenBao) : champs `agent_<n>_token` → Secret `shepod-core-tokens` (`agent-1=…,agent-2=…,agent-3=…`) et Secrets `shepod-agent-<n>` |
+| `clusters/bleu-kalecgos/shepod/manifests/httproute.yaml` | `shepod.lan.wittner.tech` → core 8080 |
+| `clusters/bleu-malygos/external-services/manifests/shepod.yaml` | relais de `shepod.lan.wittner.tech` vers kalecgos |
+| `script/shepod-update.sh` | passe core et agents au dernier tag publié, puis commite |
+
+## Contraintes
+
+| Point | |
+|---|---|
+| Exposition | LAN seulement : Shepod n'a pas encore de login, et pas de forward-auth sur la Gateway Cilium |
+| Un core | registre des agents en mémoire : `replicas: 1`, `Recreate` (jamais deux cores face aux mêmes agents) |
+| Un pod par agent | le core refuse une seconde instance vivante du même agent : un StatefulSet par agent, jamais `replicas: 2` |
+| Disque des agents | `/home/node` (worktrees, sessions), jetable : pas de Velero. PVC neuf = vide (l'image n'y met rien) |
+| sudo | contrat de l'image agent : pas de `allowPrivilegeEscalation: false` ; PodSecurity `baseline` |
+| Versions | core et agents au **même tag** : le core n'accepte que la version de contrat courante ou précédente |
+| Config | non secrète dans `config/*.env` (ConfigMaps suffixées d'un hash : une modif relance les pods) ; secrets en `secretKeyRef` dans les manifestes |
+| Secrets | lus au démarrage puis retirés de l'environnement : un changement demande un redémarrage |
+
+## Secrets (OpenBao)
+
+Un secret, `secret/shepod`, un jeton par agent. Jetons hexadécimaux (sans virgule ni espace : ce sont les séparateurs de `SHEPOD_CORE_TOKENS`) :
+
+```sh
+export BAO_ADDR=https://openbao.lan.wittner.tech
+bao login -method=oidc
+bao kv put secret/shepod \
+  agent_1_token="$(openssl rand -hex 32)" \
+  agent_2_token="$(openssl rand -hex 32)" \
+  agent_3_token="$(openssl rand -hex 32)"
+```
+
+Sans ces champs, les Secrets `shepod-core-tokens` et `shepod-agent-<n>` manquent et les pods restent en `CreateContainerConfigError`.
+
+Après un changement de jeton (ESO resynchronise dans l'heure) :
+
+```sh
+kubectl --context bleu-kalecgos -n shepod rollout restart deployment/shepod-core statefulset/shepod-agent-1 statefulset/shepod-agent-2 statefulset/shepod-agent-3
+```
+
+## Ajouter un agent
+
+1. `bao kv patch secret/shepod agent_4_token="$(openssl rand -hex 32)"`.
+2. `externalsecret.yaml` : champ `agent4` et entrée `,agent-4={{ .agent4 }}` dans `shepod-core-tokens`, plus un ExternalSecret `shepod-agent-4`.
+3. `agents.statefulset.yaml` : copier un StatefulSet, renommer en `shepod-agent-4` / `agent-4`.
+4. Commit, puis relancer le core une fois le Secret `shepod-core-tokens` à jour : il lit la liste au démarrage seulement (`rollout restart deployment/shepod-core`).
+
+## Mise à jour
+
+Images `ghcr.io/jbwittner/shepod-core` et `shepod-agent`, tag `main-<date UTC>-<sha>` publié par la CI de Shepod à chaque commit sur `main`, épinglé à son digest.
+
+- **Renovate** : groupe `shepod` (core et agents dans une même PR), sans délai de 7 jours, merge manuel (`renovate.json`).
+- **À la main**, depuis la racine du dépôt :
+
+```sh
+script/shepod-update.sh                                  # dernier tag commun au core et à l'agent
+script/shepod-update.sh main-20261221170855-dae4a6d      # ce tag précis
+git push                                                 # puis PR
+```
+
+Le script réécrit les lignes `image:` (`tag@sha256:…`) et commite `chore(shepod): déployer <tag>` ; il ne pousse pas.
+
+## Vérifier
+
+```sh
+kubectl --context bleu-kalecgos -n shepod get cluster,pods
+kubectl --context bleu-kalecgos -n shepod logs deploy/shepod-core | tail
+curl -s https://shepod.lan.wittner.tech/api/agents      # les trois agents, online
+```

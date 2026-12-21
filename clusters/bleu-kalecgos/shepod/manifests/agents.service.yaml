@@ -1,0 +1,14 @@
+# Service headless des StatefulSets d'agents : un nom DNS stable par pod
+# (shepod-agent-<n>-0.shepod-agents), API d'état sur 8082 ; non routé
+apiVersion: v1
+kind: Service
+metadata:
+  name: shepod-agents
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: shepod-agent
+  ports:
+    - name: http
+      port: 8082
+      targetPort: http

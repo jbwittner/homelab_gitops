@@ -1,0 +1,76 @@
+# Core de Shepod : API et front (8080), WebSocket des agents (8081). Lignes image : Renovate ou
+# script/shepod-update.sh, même tag pour le core et les agents (contrat core ↔ agent).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shepod-core
+spec:
+  # un seul core : le registre des agents connectés vit en mémoire
+  replicas: 1
+  # Recreate : jamais deux cores à la fois face aux mêmes agents
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: shepod-core
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: shepod-core
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: core
+          image: ghcr.io/jbwittner/shepod-core:main-20261221170855-dae4a6d@sha256:d09f5c4b89f2f2ff362fe64ed49f6c93c107a8b626b54e6dbff1d859e70c66a5
+          # config non secrète : config/core.env (ConfigMap shepod-core-config)
+          envFrom:
+            - configMapRef:
+                name: shepod-core-config
+          env:
+            # URL postgresql:// complète, mot de passe compris : Secret de CNPG
+            - name: SHEPOD_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: shepod-db-app
+                  key: uri
+            # <agent>=<jeton> séparés par des virgules : OpenBao secret/shepod (externalsecret.yaml)
+            - name: SHEPOD_CORE_TOKENS
+              valueFrom:
+                secretKeyRef:
+                  name: shepod-core-tokens
+                  key: tokens
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: agents
+              containerPort: 8081
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: http
+          # 503 tant que Postgres ne répond pas, et pendant l'arrêt (SIGTERM)
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          # racine en lecture seule : /tmp seul inscriptible (tmpfs du compose)
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

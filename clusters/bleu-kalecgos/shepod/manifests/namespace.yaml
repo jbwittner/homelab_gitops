@@ -1,0 +1,6 @@
+# images publiques (ghcr.io/jbwittner/shepod-*) : pas de label ghcr-pull
+# PodSecurity baseline (défaut Talos) : les agents gardent sudo (contrat de l'image agent)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shepod

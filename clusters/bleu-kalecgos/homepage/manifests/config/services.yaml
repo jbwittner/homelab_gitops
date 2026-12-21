@@ -196,6 +196,11 @@
         siteMonitor: https://hermes.lan.wittner.tech/
         description: Agent IA, dashboard (kalecgos)
         icon: mdi-robot
+    - Shepod:
+        href: https://shepod.lan.wittner.tech/
+        siteMonitor: https://shepod.lan.wittner.tech/readyz
+        description: Harness d'agents de code, core et 3 agents (kalecgos)
+        icon: mdi-robot-industrial
     - filon:
         href: https://filon.lan.wittner.tech/actuator/health
         siteMonitor: https://filon.lan.wittner.tech/actuator/health

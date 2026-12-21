@@ -80,6 +80,14 @@
       "description": "Image de filon (appli maison, registre privé) : la ligne image est réécrite par la CI de filon (main.yml), pas par Renovate",
       "matchPackageNames": ["ghcr.io/jbwittner/filon"],
       "enabled": false
+    },
+    {
+      "description": "Shepod (appli maison, images publiques) : tags main-<date UTC>-<sha>, triés par la date. Core et agents ensemble (le core n'accepte que la version de contrat courante ou précédente) ; pas de délai de 7 jours (images à nous) ; merge manuel. À la main : script/shepod-update.sh",
+      "matchPackageNames": ["ghcr.io/jbwittner/shepod-core", "ghcr.io/jbwittner/shepod-agent"],
+      "versioning": "regex:^main-(?<major>\\d{14})-[0-9a-f]{7}$",
+      "groupName": "shepod",
+      "minimumReleaseAge": "0 days",
+      "automerge": false
     }
   ]
 }
