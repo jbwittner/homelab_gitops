@@ -25,6 +25,10 @@ spec:
       containers:
         - name: core
           image: ghcr.io/jbwittner/shepod-core:main-20261221170855-dae4a6d@sha256:d09f5c4b89f2f2ff362fe64ed49f6c93c107a8b626b54e6dbff1d859e70c66a5
+          # config non secrète : config/core.env (ConfigMap shepod-core-config)
+          envFrom:
+            - configMapRef:
+                name: shepod-core-config
           env:
             # URL postgresql:// complète, mot de passe compris : Secret de CNPG
             - name: SHEPOD_DATABASE_URL

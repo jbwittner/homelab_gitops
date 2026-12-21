@@ -11,3 +11,12 @@ resources:
   - agents.statefulset.yaml
   - agents.service.yaml
   - httproute.yaml
+# config non secrète, lisible d'un coup d'œil ; nom suffixé d'un hash, réécrit dans le Deployment
+# et les StatefulSets : une modif relance les pods
+configMapGenerator:
+  - name: shepod-core-config
+    envs:
+      - config/core.env
+  - name: shepod-agent-config
+    envs:
+      - config/agent.env

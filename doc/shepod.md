@@ -5,6 +5,8 @@ Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod
 | Fichier | Rôle |
 |---|---|
 | `clusters/bleu-kalecgos/shepod/shepod.app.yaml` | `shepod-kalecgos`, namespace `shepod` (images publiques : pas de `ghcr-pull`) |
+| `clusters/bleu-kalecgos/shepod/manifests/config/core.env` | config non secrète du core (ports) → ConfigMap `shepod-core-config` |
+| `clusters/bleu-kalecgos/shepod/manifests/config/agent.env` | config non secrète commune aux agents (port, URL du core) → ConfigMap `shepod-agent-config` ; le nom de chaque agent reste dans son StatefulSet |
 | `clusters/bleu-kalecgos/shepod/manifests/database.yaml` | `Cluster` CNPG `shepod-db` (1 instance, 5 Gi, sans sauvegarde) + `PodMonitor` |
 | `clusters/bleu-kalecgos/shepod/manifests/core.deployment.yaml` | core, 1 réplica en `Recreate` ; `SHEPOD_DATABASE_URL` = clé `uri` du Secret CNPG `shepod-db-app` ; `SHEPOD_CORE_TOKENS` ; racine en lecture seule |
 | `clusters/bleu-kalecgos/shepod/manifests/core.service.yaml` | `shepod-core` : 8080 (front, API), 8081 (WebSocket des agents, non routé) |
@@ -25,6 +27,7 @@ Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod
 | Disque des agents | `/home/node` (worktrees, sessions), jetable : pas de Velero. PVC neuf = vide (l'image n'y met rien) |
 | sudo | contrat de l'image agent : pas de `allowPrivilegeEscalation: false` ; PodSecurity `baseline` |
 | Versions | core et agents au **même tag** : le core n'accepte que la version de contrat courante ou précédente |
+| Config | non secrète dans `config/*.env` (ConfigMaps suffixées d'un hash : une modif relance les pods) ; secrets en `secretKeyRef` dans les manifestes |
 | Secrets | lus au démarrage puis retirés de l'environnement : un changement demande un redémarrage |
 
 ## Secrets (OpenBao)
