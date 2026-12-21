@@ -6,7 +6,7 @@ Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod
 |---|---|
 | `clusters/bleu-kalecgos/shepod/shepod.app.yaml` | `shepod-kalecgos`, namespace `shepod` (images publiques : pas de `ghcr-pull`) |
 | `clusters/bleu-kalecgos/shepod/manifests/config/core.env` | config non secrète du core (ports) → ConfigMap `shepod-core-config` |
-| `clusters/bleu-kalecgos/shepod/manifests/config/agent.env` | config non secrète commune aux agents (port, URL du core) → ConfigMap `shepod-agent-config` ; le nom de chaque agent reste dans son StatefulSet |
+| `clusters/bleu-kalecgos/shepod/manifests/config/agent-<n>.env` | config non secrète d'un agent (`SHEPOD_AGENT_NAME`, port, URL du core) → ConfigMap `shepod-agent-<n>-config` ; port et URL du core répétés dans chaque fichier |
 | `clusters/bleu-kalecgos/shepod/manifests/database.yaml` | `Cluster` CNPG `shepod-db` (1 instance, 5 Gi, sans sauvegarde) + `PodMonitor` |
 | `clusters/bleu-kalecgos/shepod/manifests/core.deployment.yaml` | core, 1 réplica en `Recreate` ; `SHEPOD_DATABASE_URL` = clé `uri` du Secret CNPG `shepod-db-app` ; `SHEPOD_CORE_TOKENS` ; racine en lecture seule |
 | `clusters/bleu-kalecgos/shepod/manifests/core.service.yaml` | `shepod-core` : 8080 (front, API), 8081 (WebSocket des agents, non routé) |
@@ -55,8 +55,9 @@ kubectl --context bleu-kalecgos -n shepod rollout restart deployment/shepod-core
 
 1. `bao kv patch secret/shepod agent_4_token="$(openssl rand -hex 32)"`.
 2. `externalsecret.yaml` : champ `agent4` et entrée `,agent-4={{ .agent4 }}` dans `shepod-core-tokens`, plus un ExternalSecret `shepod-agent-4`.
-3. `agents.statefulset.yaml` : copier un StatefulSet, renommer en `shepod-agent-4` / `agent-4`.
-4. Commit, puis relancer le core une fois le Secret `shepod-core-tokens` à jour : il lit la liste au démarrage seulement (`rollout restart deployment/shepod-core`).
+3. `config/agent-4.env` : copier `agent-3.env`, `SHEPOD_AGENT_NAME=agent-4` ; `kustomization.yaml` : ConfigMap `shepod-agent-4-config`.
+4. `agents.statefulset.yaml` : copier un StatefulSet, renommer en `shepod-agent-4` / `agent-4`, ConfigMap `shepod-agent-4-config`.
+5. Commit, puis relancer le core une fois le Secret `shepod-core-tokens` à jour : il lit la liste au démarrage seulement (`rollout restart deployment/shepod-core`).
 
 ## Mise à jour
 

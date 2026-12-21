@@ -25,14 +25,11 @@ spec:
       containers:
         - name: agent
           image: ghcr.io/jbwittner/shepod-agent:main-20261221170855-dae4a6d@sha256:ac4d27ad7bebd515137f361d20789a0967a9ce1410dcd0dec77a2a0eb891ccfc
-          # config non secrète commune : config/agent.env (ConfigMap shepod-agent-config)
+          # config non secrète, nom de l'agent compris : config/agent-1.env (ConfigMap shepod-agent-1-config)
           envFrom:
             - configMapRef:
-                name: shepod-agent-config
+                name: shepod-agent-1-config
           env:
-            # propre à cet agent, d'où pas dans agent.env
-            - name: SHEPOD_AGENT_NAME
-              value: agent-1
             # même valeur que l'entrée agent-1 de SHEPOD_CORE_TOKENS : OpenBao secret/shepod
             - name: SHEPOD_CORE_TOKEN
               valueFrom:
@@ -105,14 +102,11 @@ spec:
       containers:
         - name: agent
           image: ghcr.io/jbwittner/shepod-agent:main-20261221170855-dae4a6d@sha256:ac4d27ad7bebd515137f361d20789a0967a9ce1410dcd0dec77a2a0eb891ccfc
-          # config non secrète commune : config/agent.env (ConfigMap shepod-agent-config)
+          # config non secrète, nom de l'agent compris : config/agent-2.env (ConfigMap shepod-agent-2-config)
           envFrom:
             - configMapRef:
-                name: shepod-agent-config
+                name: shepod-agent-2-config
           env:
-            # propre à cet agent, d'où pas dans agent.env
-            - name: SHEPOD_AGENT_NAME
-              value: agent-2
             # même valeur que l'entrée agent-2 de SHEPOD_CORE_TOKENS : OpenBao secret/shepod
             - name: SHEPOD_CORE_TOKEN
               valueFrom:
@@ -185,14 +179,11 @@ spec:
       containers:
         - name: agent
           image: ghcr.io/jbwittner/shepod-agent:main-20261221170855-dae4a6d@sha256:ac4d27ad7bebd515137f361d20789a0967a9ce1410dcd0dec77a2a0eb891ccfc
-          # config non secrète commune : config/agent.env (ConfigMap shepod-agent-config)
+          # config non secrète, nom de l'agent compris : config/agent-3.env (ConfigMap shepod-agent-3-config)
           envFrom:
             - configMapRef:
-                name: shepod-agent-config
+                name: shepod-agent-3-config
           env:
-            # propre à cet agent, d'où pas dans agent.env
-            - name: SHEPOD_AGENT_NAME
-              value: agent-3
             # même valeur que l'entrée agent-3 de SHEPOD_CORE_TOKENS : OpenBao secret/shepod
             - name: SHEPOD_CORE_TOKEN
               valueFrom:
