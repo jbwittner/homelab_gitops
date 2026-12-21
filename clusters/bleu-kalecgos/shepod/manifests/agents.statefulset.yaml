@@ -24,7 +24,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: agent
-          image: ghcr.io/jbwittner/shepod-agent:main-20261221170855-dae4a6d@sha256:ac4d27ad7bebd515137f361d20789a0967a9ce1410dcd0dec77a2a0eb891ccfc
+          image: ghcr.io/jbwittner/shepod-agent:main-20261221192428-3dce0f4@sha256:15bcdca7472417183bc30b68404268015d8418c55eef7db7d7605b58774d41d9
           # config non secrète, nom de l'agent compris : config/agent-1.env (ConfigMap shepod-agent-1-config)
           envFrom:
             - configMapRef:
@@ -101,7 +101,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: agent
-          image: ghcr.io/jbwittner/shepod-agent:main-20261221170855-dae4a6d@sha256:ac4d27ad7bebd515137f361d20789a0967a9ce1410dcd0dec77a2a0eb891ccfc
+          image: ghcr.io/jbwittner/shepod-agent:main-20261221192428-3dce0f4@sha256:15bcdca7472417183bc30b68404268015d8418c55eef7db7d7605b58774d41d9
           # config non secrète, nom de l'agent compris : config/agent-2.env (ConfigMap shepod-agent-2-config)
           envFrom:
             - configMapRef:
@@ -178,7 +178,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: agent
-          image: ghcr.io/jbwittner/shepod-agent:main-20261221170855-dae4a6d@sha256:ac4d27ad7bebd515137f361d20789a0967a9ce1410dcd0dec77a2a0eb891ccfc
+          image: ghcr.io/jbwittner/shepod-agent:main-20261221192428-3dce0f4@sha256:15bcdca7472417183bc30b68404268015d8418c55eef7db7d7605b58774d41d9
           # config non secrète, nom de l'agent compris : config/agent-3.env (ConfigMap shepod-agent-3-config)
           envFrom:
             - configMapRef:
