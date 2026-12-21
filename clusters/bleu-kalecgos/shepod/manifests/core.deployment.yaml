@@ -50,6 +50,14 @@ spec:
               containerPort: 8080
             - name: agents
               containerPort: 8081
+          # startupProbe : laisse Node démarrer (5 s, puis jusqu'à 60 s) avant liveness/readiness
+          startupProbe:
+            httpGet:
+              path: /livez
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 2
+            failureThreshold: 30
           livenessProbe:
             httpGet:
               path: /livez
