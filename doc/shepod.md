@@ -5,7 +5,7 @@ Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod
 | Fichier | Rôle |
 |---|---|
 | `clusters/bleu-kalecgos/shepod/shepod.app.yaml` | `shepod-kalecgos`, namespace `shepod` (images publiques : pas de `ghcr-pull`) |
-| `clusters/bleu-kalecgos/shepod/manifests/config/core.env` | config non secrète du core (ports) → ConfigMap `shepod-core-config` |
+| `clusters/bleu-kalecgos/shepod/manifests/config/core.env` | config non secrète du core (ports, dépôt des profils) → ConfigMap `shepod-core-config` |
 | `clusters/bleu-kalecgos/shepod/manifests/config/agent-<n>.env` | config non secrète d'un agent (`SHEPOD_AGENT_NAME`, port, URL du core) → ConfigMap `shepod-agent-<n>-config` ; port et URL du core répétés dans chaque fichier |
 | `clusters/bleu-kalecgos/shepod/manifests/database.yaml` | `Cluster` CNPG `shepod-db` (1 instance, 5 Gi, sans sauvegarde) + `PodMonitor` |
 | `clusters/bleu-kalecgos/shepod/manifests/core.deployment.yaml` | core, 1 réplica en `Recreate` ; `SHEPOD_DATABASE_URL` = clé `uri` du Secret CNPG `shepod-db-app` ; `SHEPOD_CORE_TOKENS` ; `SHEPOD_FRONT_TOKEN` ; racine en lecture seule |
@@ -57,13 +57,22 @@ Après un changement de jeton (ESO resynchronise dans l'heure) :
 kubectl --context bleu-kalecgos -n shepod rollout restart deployment/shepod-core statefulset/shepod-agent-1 statefulset/shepod-agent-2 statefulset/shepod-agent-3
 ```
 
+## Profils et skills
+
+Dépôt [jbwittner/shepod-profiles](https://github.com/jbwittner/shepod-profiles) (public, donc sans `SHEPOD_CONFIG_REPOSITORY_TOKEN`), branche `main`, relu chaque minute par le core : un changement s'applique au message suivant, sans redémarrage. Format : [profiles.md](https://github.com/jbwittner/shepod/blob/main/docs/profiles.md).
+
+- `shepod.yaml` doit lister **chaque** agent sous son nom (`agent-1`, `agent-2`, `agent-3`) : un agent absent ne prend aucun message.
+- Qui peut pousser sur `main` contrôle les agents : aucun accès en écriture pour eux, aucun secret dedans.
+- Version lue et erreurs : page « Configuration » de Shepod.
+
 ## Ajouter un agent
 
 1. `bao kv patch secret/shepod agent_4_token="$(openssl rand -hex 32)"`.
 2. `externalsecret.yaml` : champ `agent4` et entrée `,agent-4={{ .agent4 }}` dans `shepod-core-tokens`, plus un ExternalSecret `shepod-agent-4`.
 3. `config/agent-4.env` : copier `agent-3.env`, `SHEPOD_AGENT_NAME=agent-4` ; `kustomization.yaml` : ConfigMap `shepod-agent-4-config`.
 4. `agents.statefulset.yaml` : copier un StatefulSet, renommer en `shepod-agent-4` / `agent-4`, ConfigMap `shepod-agent-4-config`.
-5. Commit, puis relancer le core une fois le Secret `shepod-core-tokens` à jour : il lit la liste au démarrage seulement (`rollout restart deployment/shepod-core`).
+5. `shepod-profiles` : ajouter `agent-4` à `shepod.yaml`.
+6. Commit, puis relancer le core une fois le Secret `shepod-core-tokens` à jour : il lit la liste au démarrage seulement (`rollout restart deployment/shepod-core`).
 
 ## Mise à jour
 
