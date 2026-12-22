@@ -7,7 +7,8 @@ REGISTRY=https://ghcr.io
 OWNER=jbwittner
 IMAGES="shepod-core shepod-agent"
 MANIFESTS="clusters/bleu-kalecgos/shepod/manifests"
-FILES="$MANIFESTS/core.deployment.yaml $MANIFESTS/agents.statefulset.yaml"
+# un StatefulSet par dossier agent-<n>/ (glob développé à l'usage de $FILES, non quoté)
+FILES="$MANIFESTS/core/deployment.yaml $MANIFESTS/agent-*/statefulset.yaml"
 # tags datés, triables ; les anciens main-<sha> lisaient les secrets dans des fichiers
 TAG_PATTERN='^main-[0-9]{14}-[0-9a-f]{7}$'
 INDEX_TYPES="application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json"

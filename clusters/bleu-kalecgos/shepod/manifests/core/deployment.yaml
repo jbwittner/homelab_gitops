@@ -28,7 +28,7 @@ spec:
       containers:
         - name: core
           image: ghcr.io/jbwittner/shepod-core:main-20261222154956-dafb0b0@sha256:ef21f7ec5649107dfbdc12a230c5b5c85fa140c1768ce9aee7455bf9b88da2c8
-          # config non secrète : config/core.env (ConfigMap shepod-core-config)
+          # config non secrète : config.env (ConfigMap shepod-core-config)
           envFrom:
             - configMapRef:
                 name: shepod-core-config
@@ -43,14 +43,14 @@ spec:
             - name: SHEPOD_CORE_TOKENS
               valueFrom:
                 secretKeyRef:
-                  name: shepod-core-tokens
+                  name: shepod-core
                   key: tokens
             # jeton de la page de connexion : OpenBao secret/shepod, champ front_token ; sans lui le core ne démarre pas
             - name: SHEPOD_FRONT_TOKEN
               valueFrom:
                 secretKeyRef:
-                  name: shepod-front-token
-                  key: token
+                  name: shepod-core
+                  key: front-token
           ports:
             - name: http
               containerPort: 8080

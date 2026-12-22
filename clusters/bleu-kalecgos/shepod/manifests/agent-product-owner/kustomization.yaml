@@ -1,0 +1,11 @@
+# Agent agent-product-owner de Shepod : StatefulSet, secrets, config ; namespace posé par ../kustomization.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - externalsecret.yaml
+  - statefulset.yaml
+# config non secrète ; nom suffixé d'un hash, réécrit dans le StatefulSet : une modif relance le pod
+configMapGenerator:
+  - name: shepod-agent-product-owner-config
+    envs:
+      - config.env

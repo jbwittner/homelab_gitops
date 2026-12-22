@@ -1,25 +1,11 @@
-# Shepod (appli maison, un seul env) : core, 2 agents, base CNPG, jetons OpenBao
+# Shepod (appli maison, un seul env) : un dossier pour le core (base CNPG comprise), un par agent ;
+# ici le commun : namespace et Service headless des agents
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: shepod
 resources:
   - namespace.yaml
-  - database.yaml
-  - externalsecret.yaml
-  - core.deployment.yaml
-  - core.service.yaml
-  - agents.statefulset.yaml
   - agents.service.yaml
-  - httproute.yaml
-# config non secrète, lisible d'un coup d'œil ; nom suffixé d'un hash, réécrit dans le Deployment
-# et les StatefulSets : une modif relance les pods
-configMapGenerator:
-  - name: shepod-core-config
-    envs:
-      - config/core.env
-  - name: shepod-agent-product-owner-config
-    envs:
-      - config/agent-product-owner.env
-  - name: shepod-agent-sre-config
-    envs:
-      - config/agent-sre.env
+  - core
+  - agent-product-owner
+  - agent-sre

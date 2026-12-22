@@ -1,19 +1,21 @@
 # Shepod (appli maison)
 
-Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod), public) : un **core** (API, front, WebSocket des agents), sa base PostgreSQL par CloudNativePG, et deux **agents** (`agent-product-owner`, `agent-sre` ; `<n>` = `product-owner` ou `sre` dans les noms ci-dessous). Un seul env, namespace `shepod`, composant à plat (`shepod.app.yaml` + `manifests/`). Référence amont : [installation](https://github.com/jbwittner/shepod/blob/main/docs/installation.md), [configuration](https://github.com/jbwittner/shepod/blob/main/docs/configuration.md).
+Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod), public) : un **core** (API, front, WebSocket des agents), sa base PostgreSQL par CloudNativePG, et deux **agents** (`agent-product-owner`, `agent-sre` ; `<n>` = `product-owner` ou `sre` dans les noms ci-dessous). Un seul env, namespace `shepod`, `shepod.app.yaml` + `manifests/` (un dossier `core/`, un dossier par agent). Référence amont : [installation](https://github.com/jbwittner/shepod/blob/main/docs/installation.md), [configuration](https://github.com/jbwittner/shepod/blob/main/docs/configuration.md).
 
 | Fichier | Rôle |
 |---|---|
 | `clusters/bleu-kalecgos/shepod/shepod.app.yaml` | `shepod-kalecgos`, namespace `shepod` (images publiques : pas de `ghcr-pull`) |
-| `clusters/bleu-kalecgos/shepod/manifests/config/core.env` | config non secrète du core (ports, dépôt des profils) → ConfigMap `shepod-core-config` |
-| `clusters/bleu-kalecgos/shepod/manifests/config/agent-<n>.env` | config non secrète d'un agent (`SHEPOD_AGENT_NAME`, port, URL du core) → ConfigMap `shepod-agent-<n>-config` ; port et URL du core répétés dans chaque fichier |
-| `clusters/bleu-kalecgos/shepod/manifests/database.yaml` | `Cluster` CNPG `shepod-db` (1 instance, 5 Gi, sans sauvegarde) + `PodMonitor` |
-| `clusters/bleu-kalecgos/shepod/manifests/core.deployment.yaml` | core, 1 réplica en `Recreate` ; `SHEPOD_DATABASE_URL` = clé `uri` du Secret CNPG `shepod-db-app` ; `SHEPOD_CORE_TOKENS` ; `SHEPOD_FRONT_TOKEN` ; racine en lecture seule |
-| `clusters/bleu-kalecgos/shepod/manifests/core.service.yaml` | `shepod-core` : 8080 (front, API), 8081 (WebSocket des agents, non routé) |
-| `clusters/bleu-kalecgos/shepod/manifests/agents.statefulset.yaml` | un StatefulSet mono-réplica par agent, PVC 10 Gi `openebs-lvm` sur `/home/node`, `fsGroup: 1000` |
-| `clusters/bleu-kalecgos/shepod/manifests/agents.service.yaml` | `shepod-agents`, headless, 8082 (`/livez`, `/readyz`, `/status`) |
-| `clusters/bleu-kalecgos/shepod/manifests/externalsecret.yaml` | `secret/shepod` (OpenBao) : champs `agent_<n>_token` → Secret `shepod-core-tokens` (`agent-product-owner=…,agent-sre=…`) et Secrets `shepod-agent-<n>` ; champ `front_token` → Secret `shepod-front-token` ; champ `claude_oauth_token` → Secret `shepod-claude-token`, commun aux agents |
-| `clusters/bleu-kalecgos/shepod/manifests/httproute.yaml` | `shepod.lan.wittner.tech` → core 8080 |
+| `clusters/bleu-kalecgos/shepod/manifests/kustomization.yaml` | namespace `shepod`, `agents.service.yaml`, et un dossier par partie : `core/`, `agent-<n>/` |
+| `clusters/bleu-kalecgos/shepod/manifests/agents.service.yaml` | `shepod-agents`, headless, 8082 (`/livez`, `/readyz`, `/status`), commun aux agents |
+| `clusters/bleu-kalecgos/shepod/manifests/core/config.env` | config non secrète du core (ports, dépôt des profils) → ConfigMap `shepod-core-config` |
+| `clusters/bleu-kalecgos/shepod/manifests/core/externalsecret.yaml` | `secret/shepod` (OpenBao) → Secret `shepod-core` : `tokens` (champs `agent_<n>_token`, `agent-product-owner=…,agent-sre=…`), `front-token` (champ `front_token`) |
+| `clusters/bleu-kalecgos/shepod/manifests/core/database.yaml` | `Cluster` CNPG `shepod-db` (1 instance, 5 Gi, sans sauvegarde) + `PodMonitor` |
+| `clusters/bleu-kalecgos/shepod/manifests/core/deployment.yaml` | core, 1 réplica en `Recreate` ; `SHEPOD_DATABASE_URL` = clé `uri` du Secret CNPG `shepod-db-app` ; `SHEPOD_CORE_TOKENS` ; `SHEPOD_FRONT_TOKEN` ; racine en lecture seule |
+| `clusters/bleu-kalecgos/shepod/manifests/core/service.yaml` | `shepod-core` : 8080 (front, API), 8081 (WebSocket des agents, non routé) |
+| `clusters/bleu-kalecgos/shepod/manifests/core/httproute.yaml` | `shepod.lan.wittner.tech` → core 8080 |
+| `clusters/bleu-kalecgos/shepod/manifests/agent-<n>/config.env` | config non secrète de l'agent (`SHEPOD_AGENT_NAME`, port, URL du core) → ConfigMap `shepod-agent-<n>-config` ; port et URL du core répétés dans chaque agent |
+| `clusters/bleu-kalecgos/shepod/manifests/agent-<n>/externalsecret.yaml` | `secret/shepod` → Secret `shepod-agent-<n>` : `core-token` (champ `agent_<n>_token`), `claude-token` (champ `claude_oauth_token`, le même pour tous les agents) |
+| `clusters/bleu-kalecgos/shepod/manifests/agent-<n>/statefulset.yaml` | StatefulSet mono-réplica, PVC 10 Gi `openebs-lvm` sur `/home/node`, `fsGroup: 1000` |
 | `clusters/bleu-malygos/external-services/manifests/shepod.yaml` | relais de `shepod.lan.wittner.tech` vers kalecgos |
 | `script/shepod-update.sh` | passe core et agents au dernier tag publié, puis commite |
 
@@ -28,7 +30,7 @@ Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod
 | Disque des agents | `/home/node` (worktrees, sessions), jetable : pas de Velero. PVC neuf = vide (l'image n'y met rien) |
 | sudo | contrat de l'image agent : pas de `allowPrivilegeEscalation: false` ; PodSecurity `baseline` |
 | Versions | core et agents au **même tag** : le core n'accepte que la version de contrat courante ou précédente |
-| Config | non secrète dans `config/*.env` (ConfigMaps suffixées d'un hash : une modif relance les pods) ; secrets en `secretKeyRef` dans les manifestes |
+| Config | non secrète dans `config.env` de chaque dossier (ConfigMaps suffixées d'un hash : une modif relance les pods) ; secrets en `secretKeyRef` dans les manifestes |
 | Secrets | lus au démarrage puis retirés de l'environnement : un changement demande un redémarrage |
 
 ## Secrets (OpenBao)
@@ -48,7 +50,7 @@ bao kv put secret/shepod \
 
 Sur un `secret/shepod` existant, ajouter un champ sans toucher aux autres : `bao kv patch secret/shepod front_token="$(openssl rand -hex 32)"` (`put` remplace tout le secret). Jeton Claude : `read -rs CLAUDE_TOKEN`, puis `bao kv patch secret/shepod claude_oauth_token="$CLAUDE_TOKEN"; unset CLAUDE_TOKEN`. Lire le jeton pour se connecter : `bao kv get -field=front_token secret/shepod`.
 
-Sans ces champs, les Secrets `shepod-core-tokens`, `shepod-agent-<n>`, `shepod-front-token` et `shepod-claude-token` manquent et les pods restent en `CreateContainerConfigError`.
+Sans ces champs, les Secrets `shepod-core` et `shepod-agent-<n>` manquent et les pods restent en `CreateContainerConfigError`.
 
 Après un changement de jeton (ESO resynchronise dans l'heure) :
 
@@ -67,16 +69,16 @@ Dépôt [jbwittner/shepod-profiles](https://github.com/jbwittner/shepod-profiles
 ## Ajouter un agent
 
 1. `bao kv patch secret/shepod agent_dev_token="$(openssl rand -hex 32)"`.
-2. `externalsecret.yaml` : champ `dev` et entrée `,agent-dev={{ .dev }}` dans `shepod-core-tokens`, plus un ExternalSecret `shepod-agent-dev`.
-3. `config/agent-dev.env` : copier `agent-sre.env`, `SHEPOD_AGENT_NAME=agent-dev` ; `kustomization.yaml` : ConfigMap `shepod-agent-dev-config`.
-4. `agents.statefulset.yaml` : copier un StatefulSet, renommer en `shepod-agent-dev` / `agent-dev`, ConfigMap `shepod-agent-dev-config`.
+2. `core/externalsecret.yaml` : champ `dev` (`agent_dev_token`) et entrée `,agent-dev={{ .dev }}` dans `tokens`.
+3. Copier le dossier : `cp -R clusters/bleu-kalecgos/shepod/manifests/agent-sre clusters/bleu-kalecgos/shepod/manifests/agent-dev`, puis remplacer `sre` par `dev` dans ses quatre fichiers (`agent_sre_token` compris).
+4. `kustomization.yaml` (racine de `manifests/`) : ajouter `agent-dev` aux `resources`.
 5. `shepod-profiles` : ajouter `agent-dev` à `shepod.yaml`.
-6. Commit, puis relancer le core une fois le Secret `shepod-core-tokens` à jour : il lit la liste au démarrage seulement (`rollout restart deployment/shepod-core`).
+6. Commit, puis relancer le core une fois le Secret `shepod-core` à jour : il lit la liste au démarrage seulement (`rollout restart deployment/shepod-core`).
 
 ## Retirer un agent
 
-1. Inverse des étapes 2 à 5 ci-dessus ; commit : ArgoCD (`prune`) supprime StatefulSet, ConfigMap et ExternalSecret.
-2. `rollout restart deployment/shepod-core` une fois `shepod-core-tokens` à jour.
+1. Inverse des étapes 2 à 5 ci-dessus (supprimer le dossier `agent-<n>/`) ; commit : ArgoCD (`prune`) supprime StatefulSet, ConfigMap et ExternalSecret.
+2. `rollout restart deployment/shepod-core` une fois `shepod-core` à jour.
 3. PVC hors de l'Application, gardé : `kubectl --context bleu-kalecgos -n shepod delete pvc home-shepod-agent-<n>-0`.
 4. Champ OpenBao : `bao kv patch` n'en retire pas ; le laisser, ou réécrire le secret entier par `bao kv put`.
 
