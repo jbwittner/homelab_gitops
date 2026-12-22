@@ -199,7 +199,7 @@
     - Shepod:
         href: https://shepod.lan.wittner.tech/
         siteMonitor: https://shepod.lan.wittner.tech/readyz
-        description: Harness d'agents de code, core et 3 agents (kalecgos)
+        description: Harness d'agents de code, core et 2 agents (kalecgos)
         icon: mdi-robot-industrial
     - filon:
         href: https://filon.lan.wittner.tech/actuator/health

@@ -1,4 +1,4 @@
-# Shepod (appli maison, un seul env) : core, 3 agents, base CNPG, jetons OpenBao
+# Shepod (appli maison, un seul env) : core, 2 agents, base CNPG, jetons OpenBao
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: shepod
@@ -23,6 +23,3 @@ configMapGenerator:
   - name: shepod-agent-sre-config
     envs:
       - config/agent-sre.env
-  - name: shepod-agent-3-config
-    envs:
-      - config/agent-3.env

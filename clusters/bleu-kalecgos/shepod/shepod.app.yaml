@@ -9,7 +9,7 @@ spec:
   project: default
   destination:
     name: bleu-kalecgos
-  # appli maison, un seul env : core, 3 agents, Postgres CNPG (doc/shepod.md)
+  # appli maison, un seul env : core, 2 agents, Postgres CNPG (doc/shepod.md)
   source:
     repoURL: https://github.com/jbwittner/homelab_gitops.git
     targetRevision: main

@@ -1,6 +1,6 @@
 # Shepod (appli maison)
 
-Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod), public) : un **core** (API, front, WebSocket des agents), sa base PostgreSQL par CloudNativePG, et trois **agents** (`agent-product-owner`, `agent-sre`, `agent-3` ; `<n>` = `product-owner`, `sre` ou `3` dans les noms ci-dessous). Un seul env, namespace `shepod`, composant à plat (`shepod.app.yaml` + `manifests/`). Référence amont : [installation](https://github.com/jbwittner/shepod/blob/main/docs/installation.md), [configuration](https://github.com/jbwittner/shepod/blob/main/docs/configuration.md).
+Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod), public) : un **core** (API, front, WebSocket des agents), sa base PostgreSQL par CloudNativePG, et deux **agents** (`agent-product-owner`, `agent-sre` ; `<n>` = `product-owner` ou `sre` dans les noms ci-dessous). Un seul env, namespace `shepod`, composant à plat (`shepod.app.yaml` + `manifests/`). Référence amont : [installation](https://github.com/jbwittner/shepod/blob/main/docs/installation.md), [configuration](https://github.com/jbwittner/shepod/blob/main/docs/configuration.md).
 
 | Fichier | Rôle |
 |---|---|
@@ -12,7 +12,7 @@ Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod
 | `clusters/bleu-kalecgos/shepod/manifests/core.service.yaml` | `shepod-core` : 8080 (front, API), 8081 (WebSocket des agents, non routé) |
 | `clusters/bleu-kalecgos/shepod/manifests/agents.statefulset.yaml` | un StatefulSet mono-réplica par agent, PVC 10 Gi `openebs-lvm` sur `/home/node`, `fsGroup: 1000` |
 | `clusters/bleu-kalecgos/shepod/manifests/agents.service.yaml` | `shepod-agents`, headless, 8082 (`/livez`, `/readyz`, `/status`) |
-| `clusters/bleu-kalecgos/shepod/manifests/externalsecret.yaml` | `secret/shepod` (OpenBao) : champs `agent_<n>_token` → Secret `shepod-core-tokens` (`agent-product-owner=…,agent-sre=…,agent-3=…`) et Secrets `shepod-agent-<n>` ; champ `front_token` → Secret `shepod-front-token` ; champ `claude_oauth_token` → Secret `shepod-claude-token`, commun aux agents |
+| `clusters/bleu-kalecgos/shepod/manifests/externalsecret.yaml` | `secret/shepod` (OpenBao) : champs `agent_<n>_token` → Secret `shepod-core-tokens` (`agent-product-owner=…,agent-sre=…`) et Secrets `shepod-agent-<n>` ; champ `front_token` → Secret `shepod-front-token` ; champ `claude_oauth_token` → Secret `shepod-claude-token`, commun aux agents |
 | `clusters/bleu-kalecgos/shepod/manifests/httproute.yaml` | `shepod.lan.wittner.tech` → core 8080 |
 | `clusters/bleu-malygos/external-services/manifests/shepod.yaml` | relais de `shepod.lan.wittner.tech` vers kalecgos |
 | `script/shepod-update.sh` | passe core et agents au dernier tag publié, puis commite |
@@ -42,7 +42,6 @@ read -rs CLAUDE_TOKEN   # coller la sortie de claude setup-token, non affichée
 bao kv put secret/shepod \
   agent_product_owner_token="$(openssl rand -hex 32)" \
   agent_sre_token="$(openssl rand -hex 32)" \
-  agent_3_token="$(openssl rand -hex 32)" \
   front_token="$(openssl rand -hex 32)" \
   claude_oauth_token="$CLAUDE_TOKEN"; unset CLAUDE_TOKEN
 ```
@@ -54,25 +53,32 @@ Sans ces champs, les Secrets `shepod-core-tokens`, `shepod-agent-<n>`, `shepod-f
 Après un changement de jeton (ESO resynchronise dans l'heure) :
 
 ```sh
-kubectl --context bleu-kalecgos -n shepod rollout restart deployment/shepod-core statefulset/shepod-agent-product-owner statefulset/shepod-agent-sre statefulset/shepod-agent-3
+kubectl --context bleu-kalecgos -n shepod rollout restart deployment/shepod-core statefulset/shepod-agent-product-owner statefulset/shepod-agent-sre
 ```
 
 ## Profils et skills
 
 Dépôt [jbwittner/shepod-profiles](https://github.com/jbwittner/shepod-profiles) (public, donc sans `SHEPOD_CONFIG_REPOSITORY_TOKEN`), branche `main`, relu chaque minute par le core : un changement s'applique au message suivant, sans redémarrage. Format : [profiles.md](https://github.com/jbwittner/shepod/blob/main/docs/profiles.md).
 
-- `shepod.yaml` doit lister **chaque** agent sous son nom (`agent-product-owner`, `agent-sre`, `agent-3`) : un agent absent ne prend aucun message.
+- `shepod.yaml` doit lister **chaque** agent sous son nom (`agent-product-owner`, `agent-sre`) : un agent absent ne prend aucun message.
 - Qui peut pousser sur `main` contrôle les agents : aucun accès en écriture pour eux, aucun secret dedans.
 - Version lue et erreurs : page « Configuration » de Shepod.
 
 ## Ajouter un agent
 
-1. `bao kv patch secret/shepod agent_4_token="$(openssl rand -hex 32)"`.
-2. `externalsecret.yaml` : champ `agent4` et entrée `,agent-4={{ .agent4 }}` dans `shepod-core-tokens`, plus un ExternalSecret `shepod-agent-4`.
-3. `config/agent-4.env` : copier `agent-3.env`, `SHEPOD_AGENT_NAME=agent-4` ; `kustomization.yaml` : ConfigMap `shepod-agent-4-config`.
-4. `agents.statefulset.yaml` : copier un StatefulSet, renommer en `shepod-agent-4` / `agent-4`, ConfigMap `shepod-agent-4-config`.
-5. `shepod-profiles` : ajouter `agent-4` à `shepod.yaml`.
+1. `bao kv patch secret/shepod agent_dev_token="$(openssl rand -hex 32)"`.
+2. `externalsecret.yaml` : champ `dev` et entrée `,agent-dev={{ .dev }}` dans `shepod-core-tokens`, plus un ExternalSecret `shepod-agent-dev`.
+3. `config/agent-dev.env` : copier `agent-sre.env`, `SHEPOD_AGENT_NAME=agent-dev` ; `kustomization.yaml` : ConfigMap `shepod-agent-dev-config`.
+4. `agents.statefulset.yaml` : copier un StatefulSet, renommer en `shepod-agent-dev` / `agent-dev`, ConfigMap `shepod-agent-dev-config`.
+5. `shepod-profiles` : ajouter `agent-dev` à `shepod.yaml`.
 6. Commit, puis relancer le core une fois le Secret `shepod-core-tokens` à jour : il lit la liste au démarrage seulement (`rollout restart deployment/shepod-core`).
+
+## Retirer un agent
+
+1. Inverse des étapes 2 à 5 ci-dessus ; commit : ArgoCD (`prune`) supprime StatefulSet, ConfigMap et ExternalSecret.
+2. `rollout restart deployment/shepod-core` une fois `shepod-core-tokens` à jour.
+3. PVC hors de l'Application, gardé : `kubectl --context bleu-kalecgos -n shepod delete pvc home-shepod-agent-<n>-0`.
+4. Champ OpenBao : `bao kv patch` n'en retire pas ; le laisser, ou réécrire le secret entier par `bao kv put`.
 
 ## Mise à jour
 

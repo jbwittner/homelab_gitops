@@ -35,7 +35,7 @@ Une ligne par composant ; Application ArgoCD `<comp>-<cluster-court>`. Versions 
 | filon (appli maison, Postgres CNPG sauvegardé sur GCS) | apps | | ✓ | `filon` | [filon](https://filon.lan.wittner.tech) |
 | n8n (automatisation, Postgres CNPG sauvegardé sur GCS) | apps | | ✓ | `n8n` | [n8n](https://n8n.lan.wittner.tech) |
 | Hermes Agent (agent IA, PVC sauvegardé par Velero) | apps | | ✓ | `hermes` | [hermes](https://hermes.lan.wittner.tech), [hermes-api](https://hermes-api.lan.wittner.tech) |
-| Shepod (harness d'agents de code : core, 3 agents, Postgres CNPG) | apps | | ✓ | `shepod` | [shepod](https://shepod.lan.wittner.tech) |
+| Shepod (harness d'agents de code : core, 2 agents, Postgres CNPG) | apps | | ✓ | `shepod` | [shepod](https://shepod.lan.wittner.tech) |
 
 Hors dépôt (Proxmox `vert-ysera`) : AdGuard Home (DNS), Home Assistant, Zigbee2MQTT, client NetBird.
 
