@@ -27,7 +27,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: core
-          image: ghcr.io/jbwittner/shepod-core:main-20261222154956-dafb0b0@sha256:ef21f7ec5649107dfbdc12a230c5b5c85fa140c1768ce9aee7455bf9b88da2c8
+          image: ghcr.io/jbwittner/shepod-core:main-20261222164758-a5ba527@sha256:27e8ff15e85e2bbac8d9093c88d54f18b2add0626fb68eea3c26d0f1cd16b458
           # config non secrète : config.env (ConfigMap shepod-core-config)
           envFrom:
             - configMapRef:
