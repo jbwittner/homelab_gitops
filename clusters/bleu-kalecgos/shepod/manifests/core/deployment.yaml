@@ -7,6 +7,8 @@ metadata:
 spec:
   # un seul core : le registre des agents connectés vit en mémoire
   replicas: 1
+  # pas d'anciens ReplicaSets : le retour arrière passe par git
+  revisionHistoryLimit: 0
   # Recreate : jamais deux cores à la fois face aux mêmes agents
   strategy:
     type: Recreate
