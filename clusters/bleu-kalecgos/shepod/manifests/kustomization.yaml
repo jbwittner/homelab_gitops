@@ -17,9 +17,9 @@ configMapGenerator:
   - name: shepod-core-config
     envs:
       - config/core.env
-  - name: shepod-agent-1-config
+  - name: shepod-agent-demo-config
     envs:
-      - config/agent-1.env
+      - config/agent-demo.env
   - name: shepod-agent-2-config
     envs:
       - config/agent-2.env

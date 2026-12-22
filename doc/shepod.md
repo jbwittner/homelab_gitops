@@ -1,6 +1,6 @@
 # Shepod (appli maison)
 
-Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod), public) : un **core** (API, front, WebSocket des agents), sa base PostgreSQL par CloudNativePG, et trois **agents** (`agent-1`, `agent-2`, `agent-3`). Un seul env, namespace `shepod`, composant à plat (`shepod.app.yaml` + `manifests/`). Référence amont : [installation](https://github.com/jbwittner/shepod/blob/main/docs/installation.md), [configuration](https://github.com/jbwittner/shepod/blob/main/docs/configuration.md).
+Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod), public) : un **core** (API, front, WebSocket des agents), sa base PostgreSQL par CloudNativePG, et trois **agents** (`demo`, `agent-2`, `agent-3` ; `<n>` = `demo`, `2` ou `3` dans les noms ci-dessous). Un seul env, namespace `shepod`, composant à plat (`shepod.app.yaml` + `manifests/`). Référence amont : [installation](https://github.com/jbwittner/shepod/blob/main/docs/installation.md), [configuration](https://github.com/jbwittner/shepod/blob/main/docs/configuration.md).
 
 | Fichier | Rôle |
 |---|---|
@@ -12,7 +12,7 @@ Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod
 | `clusters/bleu-kalecgos/shepod/manifests/core.service.yaml` | `shepod-core` : 8080 (front, API), 8081 (WebSocket des agents, non routé) |
 | `clusters/bleu-kalecgos/shepod/manifests/agents.statefulset.yaml` | un StatefulSet mono-réplica par agent, PVC 10 Gi `openebs-lvm` sur `/home/node`, `fsGroup: 1000` |
 | `clusters/bleu-kalecgos/shepod/manifests/agents.service.yaml` | `shepod-agents`, headless, 8082 (`/livez`, `/readyz`, `/status`) |
-| `clusters/bleu-kalecgos/shepod/manifests/externalsecret.yaml` | `secret/shepod` (OpenBao) : champs `agent_<n>_token` → Secret `shepod-core-tokens` (`agent-1=…,agent-2=…,agent-3=…`) et Secrets `shepod-agent-<n>` ; champ `front_token` → Secret `shepod-front-token` ; champ `claude_oauth_token` → Secret `shepod-claude-token`, commun aux agents |
+| `clusters/bleu-kalecgos/shepod/manifests/externalsecret.yaml` | `secret/shepod` (OpenBao) : champs `agent_<n>_token` → Secret `shepod-core-tokens` (`demo=…,agent-2=…,agent-3=…`) et Secrets `shepod-agent-<n>` ; champ `front_token` → Secret `shepod-front-token` ; champ `claude_oauth_token` → Secret `shepod-claude-token`, commun aux agents |
 | `clusters/bleu-kalecgos/shepod/manifests/httproute.yaml` | `shepod.lan.wittner.tech` → core 8080 |
 | `clusters/bleu-malygos/external-services/manifests/shepod.yaml` | relais de `shepod.lan.wittner.tech` vers kalecgos |
 | `script/shepod-update.sh` | passe core et agents au dernier tag publié, puis commite |
@@ -40,7 +40,7 @@ export BAO_ADDR=https://openbao.lan.wittner.tech
 bao login -method=oidc
 read -rs CLAUDE_TOKEN   # coller la sortie de claude setup-token, non affichée
 bao kv put secret/shepod \
-  agent_1_token="$(openssl rand -hex 32)" \
+  agent_demo_token="$(openssl rand -hex 32)" \
   agent_2_token="$(openssl rand -hex 32)" \
   agent_3_token="$(openssl rand -hex 32)" \
   front_token="$(openssl rand -hex 32)" \
@@ -54,14 +54,14 @@ Sans ces champs, les Secrets `shepod-core-tokens`, `shepod-agent-<n>`, `shepod-f
 Après un changement de jeton (ESO resynchronise dans l'heure) :
 
 ```sh
-kubectl --context bleu-kalecgos -n shepod rollout restart deployment/shepod-core statefulset/shepod-agent-1 statefulset/shepod-agent-2 statefulset/shepod-agent-3
+kubectl --context bleu-kalecgos -n shepod rollout restart deployment/shepod-core statefulset/shepod-agent-demo statefulset/shepod-agent-2 statefulset/shepod-agent-3
 ```
 
 ## Profils et skills
 
 Dépôt [jbwittner/shepod-profiles](https://github.com/jbwittner/shepod-profiles) (public, donc sans `SHEPOD_CONFIG_REPOSITORY_TOKEN`), branche `main`, relu chaque minute par le core : un changement s'applique au message suivant, sans redémarrage. Format : [profiles.md](https://github.com/jbwittner/shepod/blob/main/docs/profiles.md).
 
-- `shepod.yaml` doit lister **chaque** agent sous son nom (`agent-1`, `agent-2`, `agent-3`) : un agent absent ne prend aucun message.
+- `shepod.yaml` doit lister **chaque** agent sous son nom (`demo`, `agent-2`, `agent-3`) : un agent absent ne prend aucun message.
 - Qui peut pousser sur `main` contrôle les agents : aucun accès en écriture pour eux, aucun secret dedans.
 - Version lue et erreurs : page « Configuration » de Shepod.
 
