@@ -36,10 +36,16 @@ spec:
                 secretKeyRef:
                   name: shepod-agent-1
                   key: token
+            # jeton du compte Claude (claude setup-token), partagé par les agents : OpenBao secret/shepod
+            - name: SHEPOD_CLAUDE_OAUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: shepod-claude-token
+                  key: token
           ports:
             - name: http
               containerPort: 8082
-          # /livez ne dépend jamais du core ; /readyz 503 tant qu'il manque le jeton
+          # /livez ne dépend jamais du core ; /readyz 503 tant qu'il manque un des deux jetons
           # startupProbe : laisse Node démarrer (5 s, puis jusqu'à 60 s) avant liveness/readiness
           startupProbe:
             httpGet:
@@ -113,10 +119,16 @@ spec:
                 secretKeyRef:
                   name: shepod-agent-2
                   key: token
+            # jeton du compte Claude (claude setup-token), partagé par les agents : OpenBao secret/shepod
+            - name: SHEPOD_CLAUDE_OAUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: shepod-claude-token
+                  key: token
           ports:
             - name: http
               containerPort: 8082
-          # /livez ne dépend jamais du core ; /readyz 503 tant qu'il manque le jeton
+          # /livez ne dépend jamais du core ; /readyz 503 tant qu'il manque un des deux jetons
           # startupProbe : laisse Node démarrer (5 s, puis jusqu'à 60 s) avant liveness/readiness
           startupProbe:
             httpGet:
@@ -190,10 +202,16 @@ spec:
                 secretKeyRef:
                   name: shepod-agent-3
                   key: token
+            # jeton du compte Claude (claude setup-token), partagé par les agents : OpenBao secret/shepod
+            - name: SHEPOD_CLAUDE_OAUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: shepod-claude-token
+                  key: token
           ports:
             - name: http
               containerPort: 8082
-          # /livez ne dépend jamais du core ; /readyz 503 tant qu'il manque le jeton
+          # /livez ne dépend jamais du core ; /readyz 503 tant qu'il manque un des deux jetons
           # startupProbe : laisse Node démarrer (5 s, puis jusqu'à 60 s) avant liveness/readiness
           startupProbe:
             httpGet:
