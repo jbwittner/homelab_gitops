@@ -182,7 +182,7 @@
 
 - Applications:
     - bankwiz (dev):
-        href: https://bankwiz-dev.lan.wittner.tech/swagger-ui.html
+        href: https://bankwiz-dev.lan.wittner.tech/
         siteMonitor: https://bankwiz-dev.lan.wittner.tech/actuator/health
         description: API bankwiz, env dev (kalecgos)
         icon: mdi-bank
