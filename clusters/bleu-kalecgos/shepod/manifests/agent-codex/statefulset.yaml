@@ -1,0 +1,83 @@
+# Agent agent-codex : StatefulSet mono-réplica (le core refuse une seconde instance vivante du même
+# agent), disque /home/node (PVC RWO).
+# Le disque porte la connexion ChatGPT (~/.codex) : ni copie, ni sauvegarde Velero, ni restauration
+# (jetons à usage unique) ; perdu, refaire la connexion (doc/shepod.md, « Agent Codex »).
+# Ligne image : Renovate ou script/shepod-update.sh, même tag que le core.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: shepod-agent-codex
+spec:
+  serviceName: shepod-agents
+  replicas: 1
+  revisionHistoryLimit: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: shepod-agent
+      app.kubernetes.io/instance: agent-codex
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: shepod-agent
+        app.kubernetes.io/instance: agent-codex
+    spec:
+      # Codex renouvelle sa connexion : coupé en plein renouvellement (défaut 30 s), il la perdrait
+      terminationGracePeriodSeconds: 110
+      # PVC créé en root : le groupe 1000 (node) le rend inscriptible par l'agent
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: agent
+          image: ghcr.io/jbwittner/shepod-agent:main-20261226204304-324f98e@sha256:bca291ba04f5ab9e48201f7ced6064de315faad87a1a165d4c00378cac89af83
+          # config non secrète, nom de l'agent compris : config.env (ConfigMap shepod-agent-codex-config)
+          envFrom:
+            - configMapRef:
+                name: shepod-agent-codex-config
+          env:
+            # même valeur que l'entrée agent-codex de SHEPOD_CORE_TOKENS : OpenBao secret/shepod (externalsecret.yaml)
+            - name: SHEPOD_CORE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: shepod-agent-codex
+                  key: core-token
+          ports:
+            - name: http
+              containerPort: 8082
+          # /livez ne dépend jamais du core ; /readyz 503 tant que la connexion ChatGPT n'est pas faite
+          # startupProbe : laisse Node démarrer (5 s, puis jusqu'à 60 s) avant liveness/readiness
+          startupProbe:
+            httpGet:
+              path: /livez
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: http
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          volumeMounts:
+            - name: home
+              mountPath: /home/node
+  # immuable : y toucher impose de supprimer le StatefulSet en --cascade=orphan ; la taille ne
+  # vaut que pour un PVC à créer
+  volumeClaimTemplates:
+    - metadata:
+        name: home
+      spec:
+        storageClassName: openebs-lvm
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 10Gi
