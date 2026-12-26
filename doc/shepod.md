@@ -13,7 +13,7 @@ Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod
 | `clusters/bleu-kalecgos/shepod/manifests/core/deployment.yaml` | core, 1 réplica en `Recreate` ; `SHEPOD_DATABASE_URL` = clé `uri` du Secret CNPG `shepod-db-app` ; `SHEPOD_CORE_TOKENS` ; `SHEPOD_FRONT_TOKEN` ; racine en lecture seule |
 | `clusters/bleu-kalecgos/shepod/manifests/core/service.yaml` | `shepod-core` : 8080 (front, API), 8081 (WebSocket des agents, non routé) |
 | `clusters/bleu-kalecgos/shepod/manifests/core/httproute.yaml` | `shepod.lan.wittner.tech` → core 8080 |
-| `clusters/bleu-kalecgos/shepod/manifests/agent-<n>/config.env` | config non secrète de l'agent (`SHEPOD_AGENT_NAME`, port, URL du core) → ConfigMap `shepod-agent-<n>-config` ; port et URL du core répétés dans chaque agent |
+| `clusters/bleu-kalecgos/shepod/manifests/agent-<n>/config.env` | config non secrète de l'agent (`SHEPOD_AGENT_NAME`, `SHEPOD_PROVIDER`, `SHEPOD_MODEL`, port, URL du core) → ConfigMap `shepod-agent-<n>-config` ; port et URL du core répétés dans chaque agent |
 | `clusters/bleu-kalecgos/shepod/manifests/agent-<n>/externalsecret.yaml` | `secret/shepod` → Secret `shepod-agent-<n>` : `core-token` (champ `agent_<n>_token`), `claude-token` (champ `claude_oauth_token`, le même pour tous les agents) |
 | `clusters/bleu-kalecgos/shepod/manifests/agent-<n>/statefulset.yaml` | StatefulSet mono-réplica, PVC 10 Gi `openebs-lvm` sur `/home/node`, `fsGroup: 1000` |
 | `clusters/bleu-malygos/external-services/manifests/shepod.yaml` | relais de `shepod.lan.wittner.tech` vers kalecgos |
@@ -62,6 +62,7 @@ kubectl --context bleu-kalecgos -n shepod rollout restart deployment/shepod-core
 
 Dépôt [jbwittner/shepod-profiles](https://github.com/jbwittner/shepod-profiles) (public, donc sans `SHEPOD_CONFIG_REPOSITORY_TOKEN`), branche `main`, relu chaque minute par le core : un changement s'applique au message suivant, sans redémarrage. Format : [profiles.md](https://github.com/jbwittner/shepod/blob/main/docs/profiles.md).
 
+- Version 2 du format : fournisseur et modèle ne sont plus dans `profile.yaml`, mais dans `agent-<n>/config.env` (`SHEPOD_PROVIDER`, `SHEPOD_MODEL`).
 - `shepod.yaml` doit lister **chaque** agent sous son nom (`agent-product-owner`, `agent-sre`) : un agent absent ne prend aucun message.
 - Qui peut pousser sur `main` contrôle les agents : aucun accès en écriture pour eux, aucun secret dedans.
 - Version lue et erreurs : page « Configuration » de Shepod.
