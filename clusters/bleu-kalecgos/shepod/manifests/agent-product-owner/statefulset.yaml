@@ -24,7 +24,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: agent
-          image: ghcr.io/jbwittner/shepod-agent:main-20261222164758-a5ba527@sha256:c9f7e944cbe7058bed8c61b3bee09535db13cab891e38bc1dea8e3ee4293fde0
+          image: ghcr.io/jbwittner/shepod-agent:main-20261226204304-324f98e@sha256:bca291ba04f5ab9e48201f7ced6064de315faad87a1a165d4c00378cac89af83
           # config non secrète, nom de l'agent compris : config.env (ConfigMap shepod-agent-product-owner-config)
           envFrom:
             - configMapRef:
