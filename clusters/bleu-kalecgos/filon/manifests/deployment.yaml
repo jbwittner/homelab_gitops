@@ -19,7 +19,7 @@ spec:
         - name: ghcr-pull
       containers:
         - name: filon
-          image: ghcr.io/jbwittner/filon:main-sha-274dfdf@sha256:dff111d0c307c02978d8d9f18a511b81163aca2240071c84e1b47d66613f135b
+          image: ghcr.io/jbwittner/filon:main-sha-aa672f1@sha256:c5619b342d9ac81c9f6ed00007a719e9d0f40de433f6cdbe817029db5924c378
           env:
             # identifiants de la base : Secret de CNPG
             - name: SPRING_DATASOURCE_USERNAME
