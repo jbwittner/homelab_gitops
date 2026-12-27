@@ -16,4 +16,4 @@ spec:
                 secretKeyRef:
                   name: bankwiz-oidc
                   key: clientSecret
-          image: ghcr.io/jbwittner/bankwiz:develop-sha-cf39c70@sha256:f3601b2b510272c48a60b381a5f8e269bba424dafad6095ecb6b2e18233fd958
+          image: ghcr.io/jbwittner/bankwiz:develop-sha-6b5ed10@sha256:d7eb41b79bbeb0aba3de4331159c7a230a318d75c08388e3c10a7af41f495c95
