@@ -1,6 +1,6 @@
 # Shepod (appli maison)
 
-Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod), public) : un **core** (API, front, WebSocket des agents), sa base PostgreSQL par CloudNativePG, et trois **agents** (`agent-product-owner`, `agent-sre`, `agent-codex` ; `<n>` = `product-owner`, `sre` ou `codex` dans les noms ci-dessous). `agent-codex` tourne avec Codex et un compte ChatGPT, les autres avec Claude Code. Un seul env, namespace `shepod`, `shepod.app.yaml` + `manifests/` (un dossier `core/`, un dossier par agent). Référence amont : [installation](https://github.com/jbwittner/shepod/blob/main/docs/installation.md), [configuration](https://github.com/jbwittner/shepod/blob/main/docs/configuration.md).
+Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod), public) : un **core** (API, front, WebSocket des agents), sa base PostgreSQL par CloudNativePG, et quatre **agents** (`agent-product-owner`, `agent-sre`, `agent-codex`, `agent-dev` ; `<n>` = `product-owner`, `sre`, `codex` ou `dev` dans les noms ci-dessous). `agent-codex` tourne avec Codex et un compte ChatGPT, les autres avec Claude Code. Un seul env, namespace `shepod`, `shepod.app.yaml` + `manifests/` (un dossier `core/`, un dossier par agent). Référence amont : [installation](https://github.com/jbwittner/shepod/blob/main/docs/installation.md), [configuration](https://github.com/jbwittner/shepod/blob/main/docs/configuration.md).
 
 | Fichier | Rôle |
 |---|---|
@@ -16,6 +16,7 @@ Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod
 | `clusters/bleu-kalecgos/shepod/manifests/agent-<n>/config.env` | config non secrète de l'agent (`SHEPOD_AGENT_NAME`, `SHEPOD_PROVIDER`, `SHEPOD_MODEL`, port, URL du core) → ConfigMap `shepod-agent-<n>-config` ; port et URL du core répétés dans chaque agent |
 | `clusters/bleu-kalecgos/shepod/manifests/agent-<n>/externalsecret.yaml` | `secret/shepod` → Secret `shepod-agent-<n>` : `core-token` (champ `agent_<n>_token`), `claude-token` (champ `claude_oauth_token`, le même pour tous les agents Claude ; absent de `agent-codex`) |
 | `clusters/bleu-kalecgos/shepod/manifests/agent-<n>/statefulset.yaml` | StatefulSet mono-réplica, PVC 10 Gi `openebs-lvm` sur `/home/node`, `fsGroup: 1000` |
+| `clusters/bleu-kalecgos/shepod/manifests/agent-dev/github-app.yaml`, `github/` | jeton GitHub App de `agent-dev`, `gh` et `gitconfig` qui le lisent (« GitHub App de agent-dev ») |
 | `clusters/bleu-malygos/external-services/manifests/shepod.yaml` | relais de `shepod.lan.wittner.tech` vers kalecgos |
 | `script/shepod-update.sh` | passe core et agents au dernier tag publié, puis commite |
 
@@ -45,6 +46,7 @@ bao kv put secret/shepod \
   agent_product_owner_token="$(openssl rand -hex 32)" \
   agent_sre_token="$(openssl rand -hex 32)" \
   agent_codex_token="$(openssl rand -hex 32)" \
+  agent_dev_token="$(openssl rand -hex 32)" \
   front_token="$(openssl rand -hex 32)" \
   claude_oauth_token="$CLAUDE_TOKEN"; unset CLAUDE_TOKEN
 ```
@@ -56,7 +58,7 @@ Sans ces champs, les Secrets `shepod-core` et `shepod-agent-<n>` manquent et les
 Après un changement de jeton (ESO resynchronise dans l'heure) :
 
 ```sh
-kubectl --context bleu-kalecgos -n shepod rollout restart deployment/shepod-core statefulset/shepod-agent-product-owner statefulset/shepod-agent-sre statefulset/shepod-agent-codex
+kubectl --context bleu-kalecgos -n shepod rollout restart deployment/shepod-core statefulset/shepod-agent-product-owner statefulset/shepod-agent-sre statefulset/shepod-agent-codex statefulset/shepod-agent-dev
 ```
 
 ## Profils et skills
@@ -64,7 +66,7 @@ kubectl --context bleu-kalecgos -n shepod rollout restart deployment/shepod-core
 Dépôt [jbwittner/shepod-profiles](https://github.com/jbwittner/shepod-profiles) (public, donc sans `SHEPOD_CONFIG_REPOSITORY_TOKEN`), branche `main`, relu chaque minute par le core : un changement s'applique au message suivant, sans redémarrage. Format : [profiles.md](https://github.com/jbwittner/shepod/blob/main/docs/profiles.md).
 
 - Version 2 du format : fournisseur et modèle ne sont plus dans `profile.yaml`, mais dans `agent-<n>/config.env` (`SHEPOD_PROVIDER`, `SHEPOD_MODEL`).
-- `shepod.yaml` doit lister **chaque** agent sous son nom (`agent-product-owner`, `agent-sre`, `agent-codex`) : un agent absent ne prend aucun message.
+- `shepod.yaml` doit lister **chaque** agent sous son nom (`agent-product-owner`, `agent-sre`, `agent-codex`, `agent-dev`) : un agent absent ne prend aucun message.
 - Qui peut pousser sur `main` contrôle les agents : aucun accès en écriture pour eux, aucun secret dedans.
 - Version lue et erreurs : page « Configuration » de Shepod.
 
@@ -80,13 +82,39 @@ kubectl --context bleu-kalecgos -n shepod exec -it shepod-agent-codex-0 -- codex
 
 Ne jamais y copier un `auth.json` : une connexion par agent, renouvelée par Codex lui-même. Changer de compte : [installation](https://github.com/jbwittner/shepod/blob/main/docs/installation.md#change-its-account).
 
+## GitHub App de agent-dev
+
+`agent-dev` clone, pousse et ouvre des PR au nom du bot d'une GitHub App. ESO garde la clé privée et génère un jeton d'installation (1 h, renouvelé toutes les 30 min), monté sur `/run/secrets/github/token` ; `gh` et `git` le relisent à chaque appel.
+
+| Point | |
+|---|---|
+| Droits | Contents RW, Pull requests RW, Metadata RO ; Workflows RW seulement s'il doit modifier `.github/workflows/` |
+| Dépôts | ceux de l'installation (« Only select repositories ») ; **jamais** `homelab_gitops` ni `shepod-profiles` : pousser sur leur `main` contrôle les clusters ou les agents |
+| Fuite | toute commande de l'agent peut lire le jeton, pas la clé : protéger `main` des dépôts accordés |
+| Identifiants | App ID et installation ID dans `github-app.yaml` ; slug et ID du bot dans `github/gitconfig` |
+
+ID du bot : `curl -s 'https://api.github.com/users/<slug>%5Bbot%5D' | jq .id`. Clé privée :
+
+```sh
+bao kv patch secret/shepod github_app_private_key_dev=@chemin/vers/cle.private-key.pem >/dev/null
+```
+
+Vérifier :
+
+```sh
+kubectl --context bleu-kalecgos -n shepod get externalsecret
+kubectl --context bleu-kalecgos -n shepod exec shepod-agent-dev-0 -- gh api installation/repositories --jq '.repositories[].full_name'
+```
+
 ## Ajouter un agent
 
-1. `bao kv patch secret/shepod agent_dev_token="$(openssl rand -hex 32)"`.
-2. `core/externalsecret.yaml` : champ `dev` (`agent_dev_token`) et entrée `,agent-dev={{ .dev }}` dans `tokens`.
-3. Copier le dossier : `cp -R clusters/bleu-kalecgos/shepod/manifests/agent-sre clusters/bleu-kalecgos/shepod/manifests/agent-dev`, puis remplacer `sre` par `dev` dans ses quatre fichiers (`agent_sre_token` compris).
-4. `kustomization.yaml` (racine de `manifests/`) : ajouter `agent-dev` aux `resources`.
-5. `shepod-profiles` : ajouter `agent-dev` à `shepod.yaml`.
+Exemple : `agent-qa`.
+
+1. `bao kv patch secret/shepod agent_qa_token="$(openssl rand -hex 32)"`.
+2. `core/externalsecret.yaml` : champ `qa` (`agent_qa_token`) et entrée `,agent-qa={{ .qa }}` dans `tokens`.
+3. Copier le dossier : `cp -R clusters/bleu-kalecgos/shepod/manifests/agent-sre clusters/bleu-kalecgos/shepod/manifests/agent-qa`, puis remplacer `sre` par `qa` dans ses quatre fichiers (`agent_sre_token` compris).
+4. `kustomization.yaml` (racine de `manifests/`) : ajouter `agent-qa` aux `resources`.
+5. `shepod-profiles` : ajouter `agent-qa` à `shepod.yaml`.
 6. Commit, puis relancer le core une fois le Secret `shepod-core` à jour : il lit la liste au démarrage seulement (`rollout restart deployment/shepod-core`).
 
 ## Retirer un agent

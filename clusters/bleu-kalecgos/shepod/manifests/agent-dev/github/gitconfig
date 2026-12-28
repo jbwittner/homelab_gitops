@@ -1,0 +1,10 @@
+# Remplace /etc/gitconfig de l'image, dont le helper appelle /usr/bin/gh, sans jeton ici
+[credential "https://github.com"]
+	helper = !/usr/local/bin/gh auth git-credential
+# pas de client SSH dans l'image
+[url "https://github.com/"]
+	insteadOf = git@github.com:
+# commits au nom du bot de l'App (doc/shepod.md, « GitHub App de agent-dev »)
+[user]
+	name = shepod-test-96e69e84[bot]
+	email = 374921186+shepod-test-96e69e84[bot]@users.noreply.github.com

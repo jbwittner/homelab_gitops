@@ -1,0 +1,6 @@
+#!/bin/sh
+# Passe devant /usr/bin/gh dans le PATH : relit à chaque appel le jeton GitHub App, renouvelé par ESO
+# (../github-app.yaml). Sert aussi à git (gitconfig). GH_TOKEN en variable du pod expirerait en 1 h.
+GH_TOKEN="$(cat /run/secrets/github/token)" || exit 1
+export GH_TOKEN
+exec /usr/bin/gh "$@"
