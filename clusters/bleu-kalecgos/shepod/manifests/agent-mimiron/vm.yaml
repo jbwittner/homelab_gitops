@@ -36,6 +36,9 @@ spec:
               storage: 60Gi
   template:
     metadata:
+      annotations:
+        # virt-launcher reste actif pendant toute la vie de la VM avec restartPolicy Never.
+        argocd.argoproj.io/ignore-restart-policy: "true"
       labels:
         app.kubernetes.io/name: shepod-agent-mimiron
     spec:
