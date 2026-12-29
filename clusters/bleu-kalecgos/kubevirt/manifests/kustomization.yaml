@@ -22,3 +22,13 @@ patches:
                 env:
                   - name: MONITORING_NAMESPACE
                     value: monitoring
+  # cdi-operator retire v1alpha1 de sa propre CRD : sans ce patch, ArgoCD la remet en boucle
+  - target:
+      kind: CustomResourceDefinition
+      name: cdis.cdi.kubevirt.io
+    patch: |-
+      - op: test
+        path: /spec/versions/0/name
+        value: v1alpha1
+      - op: remove
+        path: /spec/versions/0

@@ -113,7 +113,7 @@ kubectl --context bleu-kalecgos -n shepod exec shepod-agent-tyr-0 -- gh api inst
 
 ## Accès Kubernetes de tyr
 
-Compte `system:serviceaccount:shepod:shepod-agent-tyr`, mêmes manifestes sur les deux clusters, ClusterRole `view` : ressources namespacées et logs des pods ; ni Secrets, ni exec, ni écriture. Changer ses droits : `components/rbac/manifests/shepod-tyr.yaml`.
+Compte `system:serviceaccount:shepod:shepod-agent-tyr`, mêmes manifestes sur les deux clusters, ClusterRole `view` (ressources namespacées, logs des pods) et `shepod-agent-tyr-read` (nœuds, PV, StorageClass, CRD, volumes LVM, CDI, Applications ArgoCD) ; ni Secrets, ni exec, ni écriture. Pas de `kubectl top` (metrics-server absent) : RAM réservée par `kubectl describe node`. Changer ses droits : `components/rbac/manifests/shepod-tyr.yaml`.
 
 | Contexte | Serveur | Jeton (longue durée) |
 |---|---|---|
@@ -138,12 +138,13 @@ Sans le `annotate` : effet sous 1 h. Pas de redémarrage du pod. Un des quatre c
 
 Rotation : `kubectl --context bleu-<cluster> -n shepod delete secret shepod-agent-tyr-token` (révoque l'ancien ; ArgoCD le recrée), puis copier.
 
-Vérifier (attendu : `yes`, puis `no` partout) :
+Vérifier (attendu : `yes` deux fois, puis `no` partout) :
 
 ```sh
 C=bleu-kalecgos   # puis bleu-malygos
 AS=system:serviceaccount:shepod:shepod-agent-tyr
 kubectl --context $C auth can-i list pods -A --as=$AS
+kubectl --context $C auth can-i list nodes --as=$AS
 kubectl --context $C auth can-i get secrets -A --as=$AS
 kubectl --context $C auth can-i create pods -A --as=$AS
 ```

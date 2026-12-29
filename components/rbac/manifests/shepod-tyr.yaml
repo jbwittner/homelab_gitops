@@ -32,3 +32,42 @@ subjects:
   - kind: ServiceAccount
     name: shepod-agent-tyr
     namespace: shepod
+---
+# Ressources hors de `view` (niveau cluster, stockage OpenEBS, ArgoCD) : lecture seule, sans Secrets.
+# Identique sur les deux clusters : une règle sur une API absente est sans effet.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: shepod-agent-tyr-read
+rules:
+  - apiGroups: [""]
+    resources: [nodes, persistentvolumes]
+    verbs: [get, list, watch]
+  - apiGroups: [storage.k8s.io]
+    resources: [storageclasses]
+    verbs: [get, list, watch]
+  - apiGroups: [apiextensions.k8s.io]
+    resources: [customresourcedefinitions]
+    verbs: [get, list, watch]
+  - apiGroups: [local.openebs.io]
+    resources: [lvmnodes, lvmvolumes]
+    verbs: [get, list, watch]
+  - apiGroups: [cdi.kubevirt.io]
+    resources: [cdis]
+    verbs: [get, list, watch]
+  - apiGroups: [argoproj.io]
+    resources: [applications]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: shepod-agent-tyr-read
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: shepod-agent-tyr-read
+subjects:
+  - kind: ServiceAccount
+    name: shepod-agent-tyr
+    namespace: shepod
