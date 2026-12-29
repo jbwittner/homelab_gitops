@@ -1,10 +1,12 @@
-# Agent agent-sre : StatefulSet mono-réplica (le core refuse une seconde instance vivante du même
-# agent), disque /home/node (PVC RWO). Disque jetable : pas de sauvegarde Velero.
+# Agent agent-tyr : StatefulSet mono-réplica (le core refuse une seconde instance vivante du même
+# agent), disque /home/node (PVC RWO).
+# Le disque porte la connexion ChatGPT (~/.codex) : ni copie, ni sauvegarde Velero, ni restauration
+# (jetons à usage unique) ; perdu, refaire la connexion (doc/shepod.md, « Agent Codex »).
 # Ligne image : Renovate ou script/shepod-update.sh, même tag que le core.
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: shepod-agent-sre
+  name: shepod-agent-tyr
 spec:
   serviceName: shepod-agents
   replicas: 1
@@ -12,40 +14,36 @@ spec:
   selector:
     matchLabels:
       app.kubernetes.io/name: shepod-agent
-      app.kubernetes.io/instance: agent-sre
+      app.kubernetes.io/instance: agent-tyr
   template:
     metadata:
       labels:
         app.kubernetes.io/name: shepod-agent
-        app.kubernetes.io/instance: agent-sre
+        app.kubernetes.io/instance: agent-tyr
     spec:
+      # Codex renouvelle sa connexion : coupé en plein renouvellement (défaut 30 s), il la perdrait
+      terminationGracePeriodSeconds: 110
       # PVC créé en root : le groupe 1000 (node) le rend inscriptible par l'agent
       securityContext:
         fsGroup: 1000
       containers:
         - name: agent
           image: ghcr.io/jbwittner/shepod-agent:main-20261227144527-d93b29f@sha256:b065e623d0866f1ebdb153155f1d21348d18d92868f41aede60d77c8c5ea9d97
-          # config non secrète, nom de l'agent compris : config.env (ConfigMap shepod-agent-sre-config)
+          # config non secrète, nom de l'agent compris : config.env (ConfigMap shepod-agent-tyr-config)
           envFrom:
             - configMapRef:
-                name: shepod-agent-sre-config
+                name: shepod-agent-tyr-config
           env:
-            # même valeur que l'entrée agent-sre de SHEPOD_CORE_TOKENS : OpenBao secret/shepod (externalsecret.yaml)
+            # même valeur que l'entrée agent-tyr de SHEPOD_CORE_TOKENS : OpenBao secret/shepod/agent-tyr (externalsecret.yaml)
             - name: SHEPOD_CORE_TOKEN
               valueFrom:
                 secretKeyRef:
-                  name: shepod-agent-sre
+                  name: shepod-agent-tyr
                   key: core-token
-            # jeton du compte Claude (claude setup-token), partagé par les agents : OpenBao secret/shepod
-            - name: SHEPOD_CLAUDE_OAUTH_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: shepod-agent-sre
-                  key: claude-token
           ports:
             - name: http
               containerPort: 8082
-          # /livez ne dépend jamais du core ; /readyz 503 tant qu'il manque un des deux jetons
+          # /livez ne dépend jamais du core ; /readyz 503 tant que la connexion ChatGPT n'est pas faite
           # startupProbe : laisse Node démarrer (5 s, puis jusqu'à 60 s) avant liveness/readiness
           startupProbe:
             httpGet:

@@ -7,7 +7,4 @@ resources:
   - namespace.yaml
   - agents.service.yaml
   - core
-  - agent-codex
-  - agent-dev
-  - agent-product-owner
-  - agent-sre
+  - agent-tyr

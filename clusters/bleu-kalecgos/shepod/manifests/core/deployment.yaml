@@ -41,13 +41,13 @@ spec:
                 secretKeyRef:
                   name: shepod-db-app
                   key: uri
-            # <agent>=<jeton> séparés par des virgules : OpenBao secret/shepod (externalsecret.yaml)
+            # <agent>=<jeton> séparés par des virgules : OpenBao secret/shepod/agent-<n> (externalsecret.yaml)
             - name: SHEPOD_CORE_TOKENS
               valueFrom:
                 secretKeyRef:
                   name: shepod-core
                   key: tokens
-            # jeton de la page de connexion : OpenBao secret/shepod, champ front_token ; sans lui le core ne démarre pas
+            # jeton de la page de connexion : OpenBao secret/shepod/core, champ front_token ; sans lui le core ne démarre pas
             - name: SHEPOD_FRONT_TOKEN
               valueFrom:
                 secretKeyRef:
