@@ -84,6 +84,8 @@ spec:
               virtiofs: {}
             - name: github
               virtiofs: {}
+            - name: npm
+              virtiofs: {}
       networks:
         - name: default
           pod: {}
@@ -98,6 +100,8 @@ spec:
           secret: {secretName: mimiron-core}
         - name: github
           secret: {secretName: shepod-agent-mimiron-github-token}
+        - name: npm
+          secret: {secretName: mimiron-npm}
         - name: cloudinit
           cloudInitNoCloud:
             userData: |
