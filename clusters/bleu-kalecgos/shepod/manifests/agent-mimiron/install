@@ -51,7 +51,9 @@ unshare --mount --propagation private sh -eu -s -- "$stage" "$sha" <<'NPM'
   export NPM_CONFIG_USERCONFIG="$stage/npm-secret/npmrc" NPM_CONFIG_CACHE="$stage/npm-cache"
   export NPM_CONFIG_LOGS_MAX=0 NPM_CONFIG_IGNORE_SCRIPTS=true NPM_CONFIG_AUDIT=false
   test -s "$NPM_CONFIG_USERCONFIG"
-  versions=$(npm view @jbwittner/shepod-agent versions --json)
+  # La CI publie sous le tag main. Il sert à lister les versions avant de filtrer par commit.
+  versions=$(npm view @jbwittner/shepod-agent@main versions --json)
+  test -n "$versions" || { echo "Aucune version npm retournée pour shepod-agent@main" >&2; exit 1; }
   version=$(printf '%s' "$versions" | jq -er --arg suffix "-main-$sha" '
     map(select(endswith($suffix))) |
     if length == 1 then .[0] else error("Version npm absente ou ambiguë") end')
