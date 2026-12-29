@@ -186,7 +186,7 @@ git push                                                 # puis PR
 
 Sous-images (`shepod-agent-<n>`, trouvées dans les manifestes) : le script prend leur dernier tag construit sur le tag de Shepod choisi. Sans argument, il saute les tags de Shepod sur lesquels une sous-image manque encore, et ne redescend jamais sous le core en place ; avec un tag, il s'arrête. Pour débloquer : monter le `FROM` dans `shepod-profiles`, attendre sa CI, relancer.
 
-Le script réécrit les lignes `image:` et le `FROM` de Mimiron (`tag@sha256:…`) et commite `chore(shepod): déployer <tag>` ; il ne pousse pas. Une fois la ConfigMap synchronisée, [relancer le service de Mimiron](mimiron.md#maintenance).
+Le script réécrit les lignes `image:` (`tag@sha256:…`) et commite `chore(shepod): déployer <tag>` ; il ne pousse pas. Kustomize transmet la référence du core dans `mimiron.data.core-image`. Après synchronisation, [réinstaller le programme natif de Mimiron](mimiron.md#maintenance).
 
 ## Vérifier
 

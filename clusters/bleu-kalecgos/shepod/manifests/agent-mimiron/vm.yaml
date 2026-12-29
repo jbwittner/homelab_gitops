@@ -126,23 +126,6 @@ spec:
                     [Unit]
                     RequiresMountsFor=/srv/mimiron
                     ConditionPathIsMountPoint=/srv/mimiron
-                - path: /etc/systemd/system/mimiron.service
-                  content: |
-                    [Unit]
-                    Wants=network-online.target
-                    Requires=docker.service
-                    After=docker.service network-online.target
-                    RequiresMountsFor=/srv/mimiron /opt/mimiron /opt/core /opt/github
-
-                    [Service]
-                    ExecStart=/bin/sh /opt/mimiron/start
-                    ExecStop=-/usr/bin/docker stop -t 110 mimiron
-                    TimeoutStopSec=125
-                    Restart=always
-                    RestartSec=30
-
-                    [Install]
-                    WantedBy=multi-user.target
               bootcmd:
                 - mkdir -p /srv/mimiron /opt/mimiron /opt/core /opt/github
               package_update: true
@@ -150,4 +133,4 @@ spec:
               runcmd:
                 - systemctl daemon-reload
                 - mount -a
-                - systemctl enable --now docker.service mimiron.service
+                - systemctl enable --now docker.service

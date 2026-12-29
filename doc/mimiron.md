@@ -6,12 +6,12 @@ L’Application `shepod-kalecgos` gère la VM `shepod-agent-mimiron` dans `shepo
 |---|---|
 | VM | Debian 13 amd64, 4 vCPU partagés (réservation de 2), 8 Gio de RAM, démarrage automatique |
 | Volumes CDI | 20 Gio système et 60 Gio pour Docker et le répertoire personnel, sur le même nœud OpenEBS LVM. Prévoir la marge CDI et le surcoût KubeVirt |
-| Agent | Image construite dans la VM depuis `shepod-agent` au tag du core. Node.js 24, Corepack, Compose, Buildx, Chromium et Playwright |
-| Docker | Socket et réseau de la VM. Même chemin `/home/node` pour les montages. L’agent a les droits root dans cette VM, y compris sur ses identifiants |
+| Agent | Service systemd natif sous le compte `mimiron`. Node.js 24 et [paquet npm officiel](https://github.com/jbwittner/shepod/pkgs/npm/shepod-agent) du même commit que le core. Corepack, Compose, Buildx, Chromium et Playwright sont disponibles dans Debian |
+| Docker | Les projets utilisent le moteur de la VM. L’appartenance au groupe `docker` donne des droits équivalents à root dans cette VM |
 | Réseau | Pas de Service ni de route. NetworkPolicy sur le pod de la VM, entrées interdites, sorties DNS, core 8081 et Web IPv4 hors plages privées. Aucun kubeconfig |
 | Interface | MAC stable dans la VM pour que la configuration DHCP de cloud-init reste valable quand KubeVirt recrée le pod. Ne pas la réutiliser pour une autre VM |
-| DNS | Le conteneur de Mimiron interroge directement le Service `kube-dns` de Kalecgos. Si sa ClusterIP change, adapter `--dns` dans `start` |
-| Supervision | Métriques VM via KubeVirt, santé Docker sur `/livez` au port `SHEPOD_HTTP_PORT`, état de connexion dans Shepod |
+| DNS | `systemd-resolved` envoie les requêtes `cluster.local` au Service `kube-dns` de Kalecgos. Si sa ClusterIP change, adapter `install` |
+| Supervision | Métriques VM via KubeVirt, service systemd, sonde HTTP locale `/livez` et état de connexion dans Shepod |
 | Argo CD | KubeVirt transmet `argocd.argoproj.io/ignore-restart-policy` au pod `virt-launcher`. Argo CD tient ainsi compte de `Ready` malgré `restartPolicy: Never`. Vérifier séparément la disponibilité de Mimiron avec `/readyz` |
 | Données | Pas de sauvegarde Velero. Pousser les branches utiles. Ne jamais copier ou restaurer la session Codex |
 
@@ -40,24 +40,49 @@ kubectl --context bleu-kalecgos -n shepod rollout restart deployment/shepod-core
 virtctl --context bleu-kalecgos -n shepod ssh -i /chemin/vers/mimiron debian@vm/shepod-agent-mimiron
 ```
 
-Dans la VM, attendre la construction de l’image, puis connecter Codex une fois par code avec le compte prévu pour Mimiron. Autoriser la connexion par code dans ChatGPT au préalable.
+Sur un disque neuf, attendre la fin de `cloud-init status --wait` dans Debian. Le premier démarrage prépare Docker et les montages. Installer ensuite le paquet comme sur une VM existante.
+
+## Installation native et migration
+
+Attendre la synchronisation Argo CD et la présence de `/opt/mimiron/install` dans Debian. Si le montage virtiofs reste ancien, attendre la prochaine recréation de l’instance ou la planifier hors tâche active. Ne pas supprimer la VM ni les volumes.
+
+Préparer un [jeton personnel GitHub classique](https://github.com/settings/tokens) temporaire limité à `read:packages`. Le registre npm de GitHub exige une authentification, même pour ce paquet public. Le saisir uniquement à l’invite masquée de l’installateur dans la VM. Il ne sert ni au service ni à Git. Le révoquer après installation.
+
+Lancer la commande suivante dans la VM hors tâche active. Lors de la migration, éviter de redémarrer l’ancien service après la synchronisation, son script de lancement a été remplacé.
 
 ```sh
-cloud-init status --wait
+sudo sh /opt/mimiron/install
+```
+
+L’installation prépare les outils dans Debian, puis arrête l’ancien service. Elle conserve le montage de `/srv/mimiron/home` sur `/home/node` et transfère les fichiers de l’UID 1000 au compte `mimiron`. La connexion Codex reste sur le même disque. Le service systemd lance Node.js sur la VM. Les conteneurs Docker restent disponibles pour le développement.
+
+## Vérifications dans Debian
+
+```sh
 sudo systemctl status mimiron --no-pager
-sudo docker exec mimiron getent hosts shepod-core.shepod.svc.cluster.local
-sudo docker inspect --format '{{.State.Health.Status}}' mimiron
-sudo docker exec -it mimiron codex login --device-auth
-sudo docker exec mimiron gh api installation/repositories --jq '.repositories[].full_name'
-sudo docker exec mimiron sh -ec 'node -v && docker version && docker compose version && docker buildx version && playwright --version'
-sudo docker exec mimiron curl -fsS http://127.0.0.1:18082/readyz
+ps -o user,comm,args -p "$(systemctl show -p MainPID --value mimiron)"
+sudo docker ps --filter 'name=^/mimiron$'
+getent hosts shepod-core.shepod.svc.cluster.local
+curl -fsS http://127.0.0.1:18082/livez
+sudo -Hu mimiron gh api installation/repositories --jq '.repositories[].full_name'
+sudo -Hu mimiron sh -ec 'cd && node -v && docker version && docker compose version && docker buildx version && playwright --version'
+curl -sS http://127.0.0.1:18082/readyz
+```
+
+Attendre un processus `node` sous `mimiron` et aucun conteneur du même nom. Si `/readyz` demande la connexion ChatGPT, autoriser la connexion par code dans ChatGPT et exécuter dans la VM, hors tâche active, puis vérifier à nouveau.
+
+```sh
+sudo systemctl stop mimiron
+sudo -Hu mimiron sh -ec 'cd && exec codex login --device-auth'
+sudo systemctl start mimiron
+curl -fsS http://127.0.0.1:18082/readyz
 ```
 
 Attendu, seul `jbwittner/shepod` est listé, le contrôle de santé réussit et les deux agents apparaissent dans Shepod. Refaire le contrôle GitHub après une heure pour confirmer la rotation. Demander à Mimiron de cloner Shepod, puis de lancer `pnpm install --frozen-lockfile` et `pnpm check` avec le PostgreSQL de test. Utiliser les simulations du dépôt pour les fournisseurs IA. Ne pas réutiliser les identifiants de production.
 
 ## Maintenance
 
-- Le [script de mise à jour](shepod.md#mise-à-jour) modifie aussi le Dockerfile. Après synchronisation des fichiers via virtiofs et hors tâche active, lancer `sudo systemctl restart mimiron` dans la VM. Le service reconstruit l’image et conserve les sessions. Le code cloud-init ne s’exécute qu’au premier démarrage.
+- Après [mise à jour du core](shepod.md#mise-à-jour), vérifier la nouvelle référence dans `/opt/mimiron/core-image`. Hors tâche active, relancer `sudo sh /opt/mimiron/install` avec un jeton temporaire. Pour un simple redémarrage, `sudo systemctl restart mimiron` suffit sans jeton npm.
 - Les jetons GitHub sont renouvelés par ESO toutes les 30 minutes et relus par appel. Une rotation de `core_token` demande de relancer le core et le service après synchronisation.
 - BuildKit limite son cache à environ 8 Go. Surveiller `df -h /srv/mimiron` et `sudo docker system df`. Ne pas supprimer les volumes des projets.
 - Pour retirer Mimiron, arrêter le service, retirer son entrée du core par PR et relancer ce dernier après synchronisation. Révoquer les accès et retirer son profil. Retirer uniquement `agent-mimiron` du Kustomize de Shepod. ArgoCD demande confirmation avant de supprimer la VM (`Prune=confirm`). Conserver les travaux avant de confirmer, car les DataVolume et PVC peuvent disparaître avec la VM.

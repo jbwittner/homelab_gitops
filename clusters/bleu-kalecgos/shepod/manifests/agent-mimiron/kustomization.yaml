@@ -11,8 +11,9 @@ configMapGenerator:
     options:
       disableNameSuffixHash: true
     files:
-      - Dockerfile
       - config.env
       - gh
       - gitconfig
-      - start
+      - install
+      - launch
+      - mimiron.service
