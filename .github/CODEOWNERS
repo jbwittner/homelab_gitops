@@ -1,0 +1,2 @@
+# Ruleset de main (« Require review from Code Owners ») : seule cette approbation compte, pas celle d'un bot
+* @jbwittner
