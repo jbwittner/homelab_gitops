@@ -1,0 +1,146 @@
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: shepod-agent-mimiron
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  runStrategy: Always
+  dataVolumeTemplates:
+    - metadata:
+        name: mimiron-system
+      spec:
+        source:
+          http:
+            url: https://cloud.debian.org/images/cloud/trixie/20261217-2695/debian-13-generic-amd64-20261217-2695.qcow2
+        storage:
+          storageClassName: openebs-lvm
+          accessModes: [ReadWriteOnce]
+          volumeMode: Filesystem
+          resources:
+            requests:
+              storage: 20Gi
+    - metadata:
+        name: mimiron-work
+      spec:
+        source:
+          blank: {}
+        storage:
+          storageClassName: openebs-lvm
+          accessModes: [ReadWriteOnce]
+          volumeMode: Filesystem
+          resources:
+            requests:
+              storage: 60Gi
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: shepod-agent-mimiron
+    spec:
+      terminationGracePeriodSeconds: 150
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      accessCredentials:
+        - sshPublicKey:
+            source:
+              secret:
+                secretName: mimiron-ssh
+            propagationMethod:
+              noCloud: {}
+      domain:
+        cpu:
+          cores: 4
+        resources:
+          requests:
+            cpu: "2"
+            memory: 8Gi
+        devices:
+          autoattachGraphicsDevice: false
+          interfaces:
+            - name: default
+              masquerade: {}
+              ports:
+                - {port: 22, protocol: TCP}
+          disks:
+            - name: system
+              bootOrder: 1
+              disk: {bus: virtio}
+            - name: work
+              serial: mimiron-work
+              disk: {bus: virtio}
+            - name: cloudinit
+              disk: {bus: virtio}
+          filesystems:
+            - name: config
+              virtiofs: {}
+            - name: core
+              virtiofs: {}
+            - name: github
+              virtiofs: {}
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: system
+          dataVolume: {name: mimiron-system}
+        - name: work
+          dataVolume: {name: mimiron-work}
+        - name: config
+          configMap: {name: mimiron}
+        - name: core
+          secret: {secretName: mimiron-core}
+        - name: github
+          secret: {secretName: shepod-agent-mimiron-github-token}
+        - name: cloudinit
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              ssh_pwauth: false
+              disable_root: true
+              fs_setup:
+                - device: /dev/disk/by-id/virtio-mimiron-work
+                  filesystem: ext4
+                  label: mimiron
+                  overwrite: false
+                  partition: auto
+              write_files:
+                - path: /etc/fstab
+                  append: true
+                  content: |
+                    LABEL=mimiron /srv/mimiron ext4 defaults,nofail 0 2
+                    config /opt/mimiron virtiofs ro,nofail 0 0
+                    core /opt/core virtiofs ro,nofail 0 0
+                    github /opt/github virtiofs ro,nofail 0 0
+                - path: /etc/docker/daemon.json
+                  content: |
+                    {"builder":{"gc":{"enabled":true,"defaultKeepStorage":"8GB"}},"mtu":1400,"data-root":"/srv/mimiron/docker","log-driver":"local"}
+                - path: /etc/systemd/system/docker.service.d/data.conf
+                  content: |
+                    [Unit]
+                    RequiresMountsFor=/srv/mimiron
+                    ConditionPathIsMountPoint=/srv/mimiron
+                - path: /etc/systemd/system/mimiron.service
+                  content: |
+                    [Unit]
+                    Wants=network-online.target
+                    Requires=docker.service
+                    After=docker.service network-online.target
+                    RequiresMountsFor=/srv/mimiron /opt/mimiron /opt/core /opt/github
+
+                    [Service]
+                    ExecStart=/bin/sh /opt/mimiron/start
+                    ExecStop=-/usr/bin/docker stop -t 110 mimiron
+                    TimeoutStopSec=125
+                    Restart=always
+                    RestartSec=30
+
+                    [Install]
+                    WantedBy=multi-user.target
+              bootcmd:
+                - mkdir -p /srv/mimiron /opt/mimiron /opt/core /opt/github
+              package_update: true
+              packages: [docker.io, docker-cli, docker-buildx, qemu-guest-agent]
+              runcmd:
+                - systemctl daemon-reload
+                - mount -a
+                - systemctl enable --now docker.service mimiron.service

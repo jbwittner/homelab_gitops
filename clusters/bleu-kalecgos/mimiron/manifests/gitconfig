@@ -1,0 +1,7 @@
+[credential "https://github.com"]
+	helper = !/usr/local/bin/gh auth git-credential
+[url "https://github.com/"]
+	insteadOf = git@github.com:
+[user]
+	name = mimiron-56646d72[bot]
+	email = 375206823+mimiron-56646d72[bot]@users.noreply.github.com

@@ -1,6 +1,8 @@
 # Shepod (appli maison)
 
-Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod), public) : un **core** (API, front, WebSocket des agents), sa base PostgreSQL par CloudNativePG, et un **agent**, `tyr` (`<n>` dans les noms ci-dessous : dossier `agent-tyr`, pod `shepod-agent-tyr-0`), qui tourne avec Codex et un compte ChatGPT. Un seul env, namespace `shepod`, `shepod.app.yaml` + `manifests/` (un dossier `core/`, un dossier par agent). Référence amont : [installation](https://github.com/jbwittner/shepod/blob/main/docs/installation.md), [configuration](https://github.com/jbwittner/shepod/blob/main/docs/configuration.md).
+Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod), public) : un **core** (API, front, WebSocket des agents), sa base PostgreSQL par CloudNativePG, et un **agent en pod**, `tyr` (`<n>` dans les noms ci-dessous : dossier `agent-tyr`, pod `shepod-agent-tyr-0`), qui tourne avec Codex et un compte ChatGPT. Un seul env, namespace `shepod`, `shepod.app.yaml` + `manifests/` (un dossier `core/`, un dossier par agent). Référence amont : [installation](https://github.com/jbwittner/shepod/blob/main/docs/installation.md), [configuration](https://github.com/jbwittner/shepod/blob/main/docs/configuration.md).
+
+Un deuxième agent, [Mimiron](mimiron.md), tourne dans une VM. Il partage le core et possède son propre namespace, son profil et sa GitHub App. Les procédures StatefulSet ci-dessous concernent les agents en pod.
 
 | Fichier | Rôle |
 |---|---|
@@ -8,7 +10,7 @@ Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod
 | `clusters/bleu-kalecgos/shepod/manifests/kustomization.yaml` | namespace `shepod`, `agents.service.yaml`, et un dossier par partie : `core/`, `agent-<n>/` |
 | `clusters/bleu-kalecgos/shepod/manifests/agents.service.yaml` | `shepod-agents`, headless, 8082 (`/livez`, `/readyz`, `/status`), commun aux agents |
 | `clusters/bleu-kalecgos/shepod/manifests/core/config.env` | config non secrète du core (ports, dépôt des profils) → ConfigMap `shepod-core-config` |
-| `clusters/bleu-kalecgos/shepod/manifests/core/externalsecret.yaml` | OpenBao → Secret `shepod-core` : `tokens` (`tyr=…`, séparés par des virgules ; champ `core_token` de chaque `secret/shepod/agent-<n>`), `front-token` (champ `front_token` de `secret/shepod/core`) |
+| `clusters/bleu-kalecgos/shepod/manifests/core/externalsecret.yaml` | OpenBao → Secret `shepod-core` : `tokens` (`tyr=…,mimiron=…`, séparés par des virgules ; champ `core_token` de chaque `secret/shepod/agent-<n>`), `front-token` (champ `front_token` de `secret/shepod/core`) |
 | `clusters/bleu-kalecgos/shepod/manifests/core/database.yaml` | `Cluster` CNPG `shepod-db` (1 instance, 5 Gi, sans sauvegarde) + `PodMonitor` |
 | `clusters/bleu-kalecgos/shepod/manifests/core/deployment.yaml` | core, 1 réplica en `Recreate` ; `SHEPOD_DATABASE_URL` = clé `uri` du Secret CNPG `shepod-db-app` ; `SHEPOD_CORE_TOKENS` ; `SHEPOD_FRONT_TOKEN` ; racine en lecture seule |
 | `clusters/bleu-kalecgos/shepod/manifests/core/service.yaml` | `shepod-core` : 8080 (front, API), 8081 (WebSocket des agents, non routé) |
@@ -184,7 +186,7 @@ git push                                                 # puis PR
 
 Sous-images (`shepod-agent-<n>`, trouvées dans les manifestes) : le script prend leur dernier tag construit sur le tag de Shepod choisi. Sans argument, il saute les tags de Shepod sur lesquels une sous-image manque encore, et ne redescend jamais sous le core en place ; avec un tag, il s'arrête. Pour débloquer : monter le `FROM` dans `shepod-profiles`, attendre sa CI, relancer.
 
-Le script réécrit les lignes `image:` (`tag@sha256:…`) et commite `chore(shepod): déployer <tag>` ; il ne pousse pas.
+Le script réécrit les lignes `image:` et le `FROM` de Mimiron (`tag@sha256:…`) et commite `chore(shepod): déployer <tag>` ; il ne pousse pas. Une fois la ConfigMap synchronisée, [relancer le service de Mimiron](mimiron.md#maintenance).
 
 ## Vérifier
 

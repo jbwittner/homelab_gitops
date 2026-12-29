@@ -9,7 +9,8 @@ REGISTRY=https://ghcr.io
 OWNER=jbwittner
 MANIFESTS="clusters/bleu-kalecgos/shepod/manifests"
 # un StatefulSet par dossier agent-<n>/ (glob développé à l'usage de $FILES, non quoté)
-FILES="$MANIFESTS/core/deployment.yaml $MANIFESTS/agent-*/statefulset.yaml"
+# Mimiron construit son image dans sa VM depuis le FROM du Dockerfile.
+FILES="$MANIFESTS/core/deployment.yaml $MANIFESTS/agent-*/statefulset.yaml clusters/bleu-kalecgos/mimiron/manifests/Dockerfile"
 # tags datés, triables ; les anciens main-<sha> lisaient les secrets dans des fichiers
 TAG_PATTERN='^main-[0-9]{14}-[0-9a-f]{7}$'
 INDEX_TYPES="application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json"
@@ -24,7 +25,7 @@ Usage : script/shepod-update.sh [tag]
   tag           : ce tag de Shepod précis (main-20261221170855-dae4a6d)
 
 Sous-images : leur dernier tag construit sur ce tag de Shepod ; aucun, le script s'arrête.
-Réécrit les lignes image (tag@sha256:digest), puis commite « chore(shepod): déployer <tag> ».
+Réécrit les lignes image et FROM (tag@sha256:digest), puis commite « chore(shepod): déployer <tag> ».
 À lancer depuis la racine du dépôt ; ne pousse pas.
 USAGE
 }
@@ -118,7 +119,7 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
 # images déployées, lues dans les manifestes : une nouvelle sous-image est prise en compte seule
-IMAGES=$(sed -n "s#.*image: ghcr.io/$OWNER/\(shepod-[a-z0-9-]*\):.*#\1#p" $FILES | sort -u)
+IMAGES=$(sed -n -e 's/^FROM /image: /' -e "s#.*image: ghcr.io/$OWNER/\(shepod-[a-z0-9-]*\):.*#\1#p" $FILES | sort -u)
 current=$(sed -n "s#.*image: ghcr.io/$OWNER/shepod-core:\([^@ ]*\).*#\1#p" $FILES)
 [ -n "$current" ] || die "image shepod-core introuvable dans $MANIFESTS"
 
@@ -158,7 +159,7 @@ done < "$TMP/plan"
 while read -r image ref; do
   echo "$image:$ref"
   IMAGE_REF="ghcr.io/$OWNER/$image:$ref" IMAGE_NAME="ghcr.io/$OWNER/$image" \
-    perl -pi -e 's{image: \Q$ENV{IMAGE_NAME}\E:\S+}{image: $ENV{IMAGE_REF}}' $FILES
+    perl -pi -e 's{(image:|^FROM) \Q$ENV{IMAGE_NAME}\E:\S+}{$1 $ENV{IMAGE_REF}}' $FILES
 done < "$TMP/refs"
 
 if git diff --quiet -- $FILES; then
