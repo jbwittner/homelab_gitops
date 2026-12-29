@@ -1,0 +1,116 @@
+#!/bin/sh
+# Première installation ou mise à jour dans la VM, hors tâche active.
+set -eu
+cd /opt/mimiron
+for dir in /srv/mimiron /opt/mimiron /opt/core /opt/github; do
+  mountpoint -q "$dir"
+done
+
+# Le suffixe .local relève sinon du DNS multicast dans Debian.
+install -d /etc/systemd/resolved.conf.d
+cat > /etc/systemd/resolved.conf.d/mimiron.conf <<'DNS'
+[Resolve]
+DNS=10.96.0.10
+Domains=~cluster.local
+DNS
+systemctl restart systemd-resolved
+getent ahostsv4 shepod-core.shepod.svc.cluster.local >/dev/null
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y --no-install-recommends git gh ca-certificates docker-compose \
+  build-essential python3 curl jq ripgrep unzip postgresql-client redis-tools libatomic1
+systemctl enable --now docker.service
+docker compose version
+docker buildx version
+
+# Le tag main-<date>-<sha> du core désigne exactement une publication npm.
+sha=$(sed -nE 's|^ghcr.io/jbwittner/shepod-core:main-[0-9]{14}-([0-9a-f]{7})@sha256:[0-9a-f]{64}$|\1|p' core-image)
+test -n "$sha" || { echo "Tag du core non reconnu" >&2; exit 1; }
+
+# Préparer les outils avant de couper le service.
+stage=$(mktemp -d /opt/mimiron-stage.XXXXXX)
+trap 'rm -rf "$stage"' EXIT
+curl -fsSL https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.gz -o "$stage/node.tar.gz"
+echo "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937  $stage/node.tar.gz" | sha256sum -c -
+tar -xzf "$stage/node.tar.gz" --strip-components=1 --no-same-owner -C "$stage"
+rm "$stage/node.tar.gz"
+export PATH="$stage/bin:$PATH" PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
+corepack enable --install-directory "$stage/bin" pnpm yarn
+npm install --global --prefix "$stage" --ignore-scripts --no-audit playwright@1.66.0
+playwright install --with-deps chromium
+chmod -R a+rX /opt/browsers
+install -m 755 gh "$stage/bin/gh"
+
+# L’accès npm est distinct de la GitHub App. Jamais de jeton dans un fichier
+# ou dans l’environnement du service. Aucun script npm pendant l’installation.
+(
+  export NPM_CONFIG_USERCONFIG="$stage/npmrc" NPM_CONFIG_CACHE="$stage/npm-cache"
+  export NPM_CONFIG_LOGS_MAX=0 NPM_CONFIG_IGNORE_SCRIPTS=true NPM_CONFIG_AUDIT=false
+  cat > "$NPM_CONFIG_USERCONFIG" <<'NPM'
+@jbwittner:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${SHEPOD_NPM_TOKEN}
+NPM
+  SHEPOD_NPM_TOKEN=$(systemd-ask-password --echo=no --timeout=0 'GitHub Packages (PAT classic, read:packages)')
+  test -n "$SHEPOD_NPM_TOKEN"
+  export SHEPOD_NPM_TOKEN
+  versions=$(npm view @jbwittner/shepod-agent versions --json)
+  version=$(printf '%s' "$versions" | jq -er --arg suffix "-main-$sha" '
+    map(select(endswith($suffix))) |
+    if length == 1 then .[0] else error("Version npm absente ou ambiguë") end')
+  npm install --global --prefix "$stage" "@jbwittner/shepod-agent@$version"
+)
+rm -rf "$stage/npmrc" "$stage/npm-cache"
+# Réutiliser la version de Codex livrée avec l’agent pour la connexion.
+agent=lib/node_modules/@jbwittner/shepod-agent
+ln -s "../$agent/node_modules/@openai/codex/bin/codex.js" "$stage/bin/codex"
+test -x "$stage/bin/shepod-agent"
+node --check "$stage/$agent/dist/main.js"
+"$stage/bin/codex" --version
+chmod 755 "$stage"
+
+# Garder le même chemin pour les montages Docker des projets.
+if ! id mimiron >/dev/null 2>&1; then
+  useradd --system --user-group --home-dir /home/node --no-create-home --groups docker mimiron
+fi
+mkdir -p /srv/mimiron/home /home/node
+if ! grep -qE '^[^#[:space:]]+[[:space:]]+/home/node[[:space:]]' /etc/fstab; then
+  echo '/srv/mimiron/home /home/node none bind,nofail,x-systemd.requires-mounts-for=/srv/mimiron 0 0' >> /etc/fstab
+fi
+systemctl daemon-reload
+mountpoint -q /home/node || mount /home/node
+test "$(stat -c %d:%i /home/node)" = "$(stat -c %d:%i /srv/mimiron/home)"
+
+# L’ancien service tourne en Docker sous l’UID 1000. Ne jamais lancer deux agents.
+unit=/etc/systemd/system/mimiron.service
+if [ -f "$unit" ]; then
+  if grep -q "^ExecStart=/bin/sh /opt/mimiron/start$" "$unit"; then
+    install -m 644 "$unit" /etc/systemd/system/mimiron.service.docker
+  fi
+  systemctl stop mimiron.service
+fi
+if docker container inspect mimiron >/dev/null 2>&1; then
+  echo 'Le conteneur mimiron existe encore. Vérifier son arrêt.' >&2
+  exit 1
+fi
+if [ "$(stat -c %u /home/node)" != "$(id -u mimiron)" ]; then
+  chown -hR --from=1000 mimiron:mimiron /home/node
+  chown mimiron:mimiron /home/node
+fi
+chmod 700 /home/node
+
+runtime=/opt/mimiron-runtime
+if [ -d "$runtime" ]; then
+  rm -rf /opt/mimiron-previous
+  mv "$runtime" /opt/mimiron-previous
+fi
+mv "$stage" "$runtime"
+trap - EXIT
+for cmd in node npm npx corepack pnpm yarn playwright gh codex shepod-agent; do
+  ln -sfn "$runtime/bin/$cmd" "/usr/local/bin/$cmd"
+done
+install -m 644 mimiron.service "$unit"
+systemctl daemon-reload
+systemctl enable --now mimiron.service
+systemctl is-active --quiet mimiron.service
+curl -fsS --retry 8 --retry-connrefused --retry-delay 1 http://127.0.0.1:18082/livez

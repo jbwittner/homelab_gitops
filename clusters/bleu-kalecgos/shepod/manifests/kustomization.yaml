@@ -9,3 +9,16 @@ resources:
   - core
   - agent-tyr
   - agent-mimiron
+# Le tag du core porte le commit à installer dans Debian, y compris après Renovate.
+replacements:
+  - source:
+      kind: Deployment
+      name: shepod-core
+      fieldPath: spec.template.spec.containers.0.image
+    targets:
+      - select:
+          kind: ConfigMap
+          name: mimiron
+        fieldPaths: [data.core-image]
+        options:
+          create: true

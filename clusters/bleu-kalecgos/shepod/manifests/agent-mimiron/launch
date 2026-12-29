@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+# Shepod lit le jeton dans son environnement et le retire au démarrage.
+SHEPOD_CORE_TOKEN=$(cat "$CREDENTIALS_DIRECTORY/core-token")
+export SHEPOD_CORE_TOKEN
+exec /usr/local/bin/shepod-agent

@@ -1,0 +1,27 @@
+[Unit]
+Description=Agent Shepod Mimiron
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+RequiresMountsFor=/srv/mimiron /home/node /opt/mimiron /opt/core /opt/github
+ConditionPathIsMountPoint=/srv/mimiron
+ConditionPathIsMountPoint=/home/node
+ConditionPathIsMountPoint=/opt/mimiron
+ConditionPathIsMountPoint=/opt/core
+ConditionPathIsMountPoint=/opt/github
+
+[Service]
+User=mimiron
+Group=mimiron
+WorkingDirectory=/home/node
+Environment=HOME=/home/node NODE_ENV=production PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
+Environment=GIT_CONFIG_SYSTEM=/opt/mimiron/gitconfig
+EnvironmentFile=/opt/mimiron/config.env
+LoadCredential=core-token:/opt/core/core-token
+ExecStart=/bin/sh /opt/mimiron/launch
+KillMode=mixed
+TimeoutStopSec=110
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
