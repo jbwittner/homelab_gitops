@@ -16,7 +16,9 @@ cp -L Dockerfile gh gitconfig "$build/"
 DOCKER_BUILDKIT=1 docker build -t mimiron:local "$build"
 rm -rf "$build"
 trap - EXIT
+# kube-dns de Kalecgos. Le résolveur local de Debian échoue sur le nom en .cluster.local.
 exec docker run --rm --name mimiron --init --network host --shm-size 1g \
+  --dns 10.96.0.10 \
   --env-file config.env --group-add "$(stat -c %g /var/run/docker.sock)" \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v /home/node:/home/node \

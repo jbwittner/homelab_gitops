@@ -13,3 +13,6 @@ RUN apt-get update \
 COPY --chmod=755 gh /usr/local/bin/gh
 COPY gitconfig /etc/gitconfig
 USER 1000:1000
+# L'image de base sonde 8082, réservé ici au projet en développement.
+HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:' + process.env.SHEPOD_HTTP_PORT + '/livez').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
