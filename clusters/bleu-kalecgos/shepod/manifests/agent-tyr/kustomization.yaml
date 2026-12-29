@@ -1,4 +1,4 @@
-# Agent agent-tyr de Shepod : StatefulSet, secrets, config ; namespace posé par ../kustomization.yaml
+# Agent tyr de Shepod : StatefulSet, secrets, config ; namespace posé par ../kustomization.yaml
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:

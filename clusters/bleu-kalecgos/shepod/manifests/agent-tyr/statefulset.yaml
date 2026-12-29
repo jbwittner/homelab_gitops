@@ -1,4 +1,4 @@
-# Agent agent-tyr : StatefulSet mono-réplica (le core refuse une seconde instance vivante du même
+# Agent tyr : StatefulSet mono-réplica (le core refuse une seconde instance vivante du même
 # agent), disque /home/node (PVC RWO).
 # Le disque porte la connexion ChatGPT (~/.codex) : ni copie, ni sauvegarde Velero, ni restauration
 # (jetons à usage unique) ; perdu, refaire la connexion (doc/shepod.md, « Agent Codex »).
@@ -34,7 +34,7 @@ spec:
             - configMapRef:
                 name: shepod-agent-tyr-config
           env:
-            # même valeur que l'entrée agent-tyr de SHEPOD_CORE_TOKENS : OpenBao secret/shepod/agent-tyr (externalsecret.yaml)
+            # même valeur que l'entrée tyr de SHEPOD_CORE_TOKENS : OpenBao secret/shepod/agent-tyr (externalsecret.yaml)
             - name: SHEPOD_CORE_TOKEN
               valueFrom:
                 secretKeyRef:

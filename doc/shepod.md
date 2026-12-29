@@ -1,6 +1,6 @@
 # Shepod (appli maison)
 
-Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod), public) : un **core** (API, front, WebSocket des agents), sa base PostgreSQL par CloudNativePG, et un **agent**, `agent-tyr` (`<n>` = `tyr` dans les noms ci-dessous), qui tourne avec Codex et un compte ChatGPT. Un seul env, namespace `shepod`, `shepod.app.yaml` + `manifests/` (un dossier `core/`, un dossier par agent). Référence amont : [installation](https://github.com/jbwittner/shepod/blob/main/docs/installation.md), [configuration](https://github.com/jbwittner/shepod/blob/main/docs/configuration.md).
+Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod), public) : un **core** (API, front, WebSocket des agents), sa base PostgreSQL par CloudNativePG, et un **agent**, `tyr` (`<n>` dans les noms ci-dessous : dossier `agent-tyr`, pod `shepod-agent-tyr-0`), qui tourne avec Codex et un compte ChatGPT. Un seul env, namespace `shepod`, `shepod.app.yaml` + `manifests/` (un dossier `core/`, un dossier par agent). Référence amont : [installation](https://github.com/jbwittner/shepod/blob/main/docs/installation.md), [configuration](https://github.com/jbwittner/shepod/blob/main/docs/configuration.md).
 
 | Fichier | Rôle |
 |---|---|
@@ -8,7 +8,7 @@ Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod
 | `clusters/bleu-kalecgos/shepod/manifests/kustomization.yaml` | namespace `shepod`, `agents.service.yaml`, et un dossier par partie : `core/`, `agent-<n>/` |
 | `clusters/bleu-kalecgos/shepod/manifests/agents.service.yaml` | `shepod-agents`, headless, 8082 (`/livez`, `/readyz`, `/status`), commun aux agents |
 | `clusters/bleu-kalecgos/shepod/manifests/core/config.env` | config non secrète du core (ports, dépôt des profils) → ConfigMap `shepod-core-config` |
-| `clusters/bleu-kalecgos/shepod/manifests/core/externalsecret.yaml` | OpenBao → Secret `shepod-core` : `tokens` (`agent-tyr=…`, séparés par des virgules ; champ `core_token` de chaque `secret/shepod/agent-<n>`), `front-token` (champ `front_token` de `secret/shepod/core`) |
+| `clusters/bleu-kalecgos/shepod/manifests/core/externalsecret.yaml` | OpenBao → Secret `shepod-core` : `tokens` (`tyr=…`, séparés par des virgules ; champ `core_token` de chaque `secret/shepod/agent-<n>`), `front-token` (champ `front_token` de `secret/shepod/core`) |
 | `clusters/bleu-kalecgos/shepod/manifests/core/database.yaml` | `Cluster` CNPG `shepod-db` (1 instance, 5 Gi, sans sauvegarde) + `PodMonitor` |
 | `clusters/bleu-kalecgos/shepod/manifests/core/deployment.yaml` | core, 1 réplica en `Recreate` ; `SHEPOD_DATABASE_URL` = clé `uri` du Secret CNPG `shepod-db-app` ; `SHEPOD_CORE_TOKENS` ; `SHEPOD_FRONT_TOKEN` ; racine en lecture seule |
 | `clusters/bleu-kalecgos/shepod/manifests/core/service.yaml` | `shepod-core` : 8080 (front, API), 8081 (WebSocket des agents, non routé) |
@@ -27,7 +27,7 @@ Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod
 | Connexion | cookie de session `Secure` (HTTPS obligatoire, fourni par la Gateway), valable 30 jours, signé avec le jeton : changer `front_token` déconnecte tout le monde |
 | Un core | registre des agents en mémoire : `replicas: 1`, `Recreate` (jamais deux cores face aux mêmes agents) |
 | Un pod par agent | le core refuse une seconde instance vivante du même agent : un StatefulSet par agent, jamais `replicas: 2` |
-| Disque des agents | `/home/node` (worktrees, sessions), jetable : pas de Velero. PVC neuf = vide (l'image n'y met rien). Celui de `agent-tyr` porte sa connexion ChatGPT : ni copie ni restauration |
+| Disque des agents | `/home/node` (worktrees, sessions), jetable : pas de Velero. PVC neuf = vide (l'image n'y met rien). Celui de `tyr` porte sa connexion ChatGPT : ni copie ni restauration |
 | sudo | contrat de l'image agent : pas de `allowPrivilegeEscalation: false` ; PodSecurity `baseline` |
 | Versions | core et agents au **même tag** : le core n'accepte que la version de contrat courante ou précédente |
 | Config | non secrète dans `config.env` de chaque dossier (ConfigMaps suffixées d'un hash : une modif relance les pods) ; secrets en `secretKeyRef` dans les manifestes |
@@ -66,13 +66,13 @@ kubectl --context bleu-kalecgos -n shepod rollout restart deployment/shepod-core
 Dépôt [jbwittner/shepod-profiles](https://github.com/jbwittner/shepod-profiles) (public, donc sans `SHEPOD_CONFIG_REPOSITORY_TOKEN`), branche `main`, relu chaque minute par le core : un changement s'applique au message suivant, sans redémarrage. Format : [profiles.md](https://github.com/jbwittner/shepod/blob/main/docs/profiles.md).
 
 - Version 2 du format : fournisseur et modèle ne sont plus dans `profile.yaml`, mais dans `agent-<n>/config.env` (`SHEPOD_PROVIDER`, `SHEPOD_MODEL`).
-- `shepod.yaml` doit lister **chaque** agent sous son nom (`agent-tyr`) : un agent absent ne prend aucun message.
+- `shepod.yaml` doit lister **chaque** agent sous son nom, celui de `SHEPOD_AGENT_NAME` (`tyr`) : un agent absent ne prend aucun message.
 - Qui peut pousser sur `main` contrôle les agents : aucun accès en écriture pour eux, aucun secret dedans.
 - Version lue et erreurs : page « Configuration » de Shepod.
 
 ## Agent Codex
 
-`agent-tyr` : `SHEPOD_PROVIDER=codex`, aucun jeton Claude (il ne serait pas prêt), `terminationGracePeriodSeconds: 110`. Son profil n'a ni `SOUL.md`, ni skill, ni sub-agent, ni `maxTurns`, ni `read-only` : Shepod ne les applique pas encore à Codex et refuserait ses messages.
+`tyr` : `SHEPOD_PROVIDER=codex`, aucun jeton Claude (il ne serait pas prêt), `terminationGracePeriodSeconds: 110`. Son profil n'a ni `SOUL.md`, ni skill, ni sub-agent, ni `maxTurns`, ni `read-only` : Shepod ne les applique pas encore à Codex et refuserait ses messages.
 
 Connexion ChatGPT, à faire une fois (autoriser d'abord la connexion par code dans les réglages de sécurité de ChatGPT) ; le pod tourne sans être prêt, puis le devient en moins d'une minute :
 
@@ -84,13 +84,13 @@ Ne jamais y copier un `auth.json` : une connexion par agent, renouvelée par Cod
 
 ## Ajouter un agent
 
-Exemple : `agent-qa`, avec Codex comme `agent-tyr` (sa connexion ChatGPT est à faire aussi, « Agent Codex »). Un agent Claude Code demande en plus un champ `claude_oauth_token` (sortie de `claude setup-token`) dans son secret ; modèle dans l'historique git : `agent-sre`, commit `a10c4f7`.
+Exemple : `qa`, avec Codex comme `tyr` (sa connexion ChatGPT est à faire aussi, « Agent Codex »). Un agent Claude Code demande en plus un champ `claude_oauth_token` (sortie de `claude setup-token`) dans son secret ; modèle dans l'historique git : `agent-sre`, commit `a10c4f7`.
 
 1. `bao kv put secret/shepod/agent-qa core_token="$(openssl rand -hex 32)"`.
-2. `core/externalsecret.yaml` : clé `qa` (champ `core_token` de `shepod/agent-qa`) et entrée `,agent-qa={{ .qa }}` dans `tokens`.
+2. `core/externalsecret.yaml` : clé `qa` (champ `core_token` de `shepod/agent-qa`) et entrée `,qa={{ .qa }}` dans `tokens`.
 3. Copier le dossier : `cp -R clusters/bleu-kalecgos/shepod/manifests/agent-tyr clusters/bleu-kalecgos/shepod/manifests/agent-qa`, puis remplacer `tyr` par `qa` dans ses quatre fichiers (chemin OpenBao compris).
 4. `kustomization.yaml` (racine de `manifests/`) : ajouter `agent-qa` aux `resources`.
-5. `shepod-profiles` : ajouter `agent-qa` à `shepod.yaml`.
+5. `shepod-profiles` : ajouter `qa` à `shepod.yaml`.
 6. Commit, puis relancer le core une fois le Secret `shepod-core` à jour : il lit la liste au démarrage seulement (`rollout restart deployment/shepod-core`).
 
 ## Retirer un agent
