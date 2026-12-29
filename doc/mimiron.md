@@ -9,7 +9,8 @@ L’Application `shepod-kalecgos` gère la VM `shepod-agent-mimiron` dans `shepo
 | Agent | Image construite dans la VM depuis `shepod-agent` au tag du core. Node.js 24, Corepack, Compose, Buildx, Chromium et Playwright |
 | Docker | Socket et réseau de la VM. Même chemin `/home/node` pour les montages. L’agent a les droits root dans cette VM, y compris sur ses identifiants |
 | Réseau | Pas de Service ni de route. NetworkPolicy sur le pod de la VM, entrées interdites, sorties DNS, core 8081 et Web IPv4 hors plages privées. Aucun kubeconfig |
-| Supervision | Métriques VM via KubeVirt, santé du conteneur dans Docker, état de connexion dans Shepod |
+| DNS | Le conteneur de Mimiron interroge directement le Service `kube-dns` de Kalecgos. Si sa ClusterIP change, adapter `--dns` dans `start` |
+| Supervision | Métriques VM via KubeVirt, santé Docker sur `/livez` au port `SHEPOD_HTTP_PORT`, état de connexion dans Shepod |
 | Données | Pas de sauvegarde Velero. Pousser les branches utiles. Ne jamais copier ou restaurer la session Codex |
 
 ## Avant fusion
@@ -42,6 +43,8 @@ Dans la VM, attendre la construction de l’image, puis connecter Codex une fois
 ```sh
 cloud-init status --wait
 sudo systemctl status mimiron --no-pager
+sudo docker exec mimiron getent hosts shepod-core.shepod.svc.cluster.local
+sudo docker inspect --format '{{.State.Health.Status}}' mimiron
 sudo docker exec -it mimiron codex login --device-auth
 sudo docker exec mimiron gh api installation/repositories --jq '.repositories[].full_name'
 sudo docker exec mimiron sh -ec 'node -v && docker version && docker compose version && docker buildx version && playwright --version'
