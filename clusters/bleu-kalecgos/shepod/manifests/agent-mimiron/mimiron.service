@@ -17,6 +17,7 @@ Environment=HOME=/home/node NODE_ENV=production PLAYWRIGHT_BROWSERS_PATH=/opt/br
 Environment=GIT_CONFIG_SYSTEM=/opt/mimiron/gitconfig
 EnvironmentFile=/opt/mimiron/config.env
 LoadCredential=core-token:/opt/core/core-token
+LoadCredential=claude-oauth-token:/opt/core/claude-oauth-token
 ExecStart=/bin/sh /opt/mimiron/launch
 KillMode=mixed
 TimeoutStopSec=110

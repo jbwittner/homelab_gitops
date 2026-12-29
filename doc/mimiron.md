@@ -7,13 +7,14 @@ L’Application `shepod-kalecgos` gère la VM `shepod-agent-mimiron` dans `shepo
 | VM | Debian 13 amd64, 4 vCPU partagés (réservation de 2), 8 Gio de RAM, démarrage automatique |
 | Volumes CDI | 20 Gio système et 60 Gio pour Docker et le répertoire personnel, sur le même nœud OpenEBS LVM. Prévoir la marge CDI et le surcoût KubeVirt |
 | Agent | Service systemd natif sous le compte `mimiron`. Node.js 24 et [paquet npm officiel](https://github.com/jbwittner/shepod/pkgs/npm/shepod-agent) du même commit que le core. Corepack, Compose, Buildx, Chromium et Playwright sont disponibles dans Debian |
+| Fournisseur | Claude Code, modèle `claude-opus-5-6`. Le profil dans `shepod-profiles` règle l’effort |
 | Docker | Les projets utilisent le moteur de la VM. L’appartenance au groupe `docker` donne des droits équivalents à root dans cette VM |
 | Réseau | Pas de Service ni de route. NetworkPolicy sur le pod de la VM, entrées interdites, sorties DNS, core 8081 et Web IPv4 hors plages privées. Aucun kubeconfig |
 | Interface | MAC stable dans la VM pour que la configuration DHCP de cloud-init reste valable quand KubeVirt recrée le pod. Ne pas la réutiliser pour une autre VM |
 | DNS | `systemd-resolved` envoie les requêtes `cluster.local` au Service `kube-dns` de Kalecgos. Si sa ClusterIP change, adapter `install` |
 | Supervision | Métriques VM via KubeVirt, service systemd, sonde HTTP locale `/livez` et état de connexion dans Shepod |
 | Argo CD | KubeVirt transmet `argocd.argoproj.io/ignore-restart-policy` au pod `virt-launcher`. Argo CD tient ainsi compte de `Ready` malgré `restartPolicy: Never`. Vérifier séparément la disponibilité de Mimiron avec `/readyz` |
-| Données | Pas de sauvegarde Velero. Pousser les branches utiles. Ne jamais copier ou restaurer la session Codex |
+| Données | Pas de sauvegarde Velero. Pousser les branches utiles. Ne jamais copier les identifiants de connexion |
 
 ## Avant fusion
 
@@ -30,7 +31,7 @@ bao kv put secret/shepod/agent-mimiron \
   ssh_public_key=@/chemin/vers/mimiron.pub
 ```
 
-5. Compléter le chemin existant avec un [jeton personnel GitHub classique](https://github.com/settings/tokens) limité à `read:packages` pour [GitHub Packages](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry). Sur une VM existante, exécuter uniquement cette étape dans une session OpenBao autorisée. La saisie est masquée et [le patch](https://openbao.org/docs/commands/kv/patch/) conserve les autres champs.
+5. Compléter le chemin existant avec un [jeton personnel GitHub classique](https://github.com/settings/tokens) limité à `read:packages` pour [GitHub Packages](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry). La saisie est masquée et [le patch](https://openbao.org/docs/commands/kv/patch/) conserve les autres champs.
 
 ```sh
 bash -ec '
@@ -42,6 +43,41 @@ bash -ec '
 ```
 
 L’ExternalSecret `mimiron-npm` fournit un fichier npmrc au volume virtiofs `npm`. L’installateur le monte en lecture seule dans un espace de montage privé pendant la récupération du paquet. Le service ne reçoit pas le jeton dans son environnement. Un processus privilégié dans la VM peut toutefois remonter ce volume, y compris via Docker. Utiliser un compte aux accès limités et renouveler le jeton avant expiration avec la même commande.
+
+## Claude Code et Opus 5.6
+
+Avant fusion, sur le poste personnel, utiliser [`claude setup-token`](https://code.claude.com/docs/en/cli-reference) avec le compte Claude prévu pour Mimiron. Dans une session OpenBao autorisée, saisir ce jeton à l’invite masquée. Pour passer de Codex à Claude sur la VM déjà installée, seul ce champ est à ajouter.
+
+```sh
+claude setup-token
+bash -ec '
+  read -rsp "Jeton Claude Code : " claude_token
+  echo
+  test -n "$claude_token"
+  printf %s "$claude_token" | bao kv patch -mount=secret shepod/agent-mimiron claude_oauth_token=-
+'
+```
+
+Le Secret `mimiron-core` de la VM reçoit ce champ dans le volume existant `/opt/core`. Le serveur Shepod et Tyr ne le reçoivent pas. Le compte de l’agent et les processus privilégiés dans la VM ont accès à cet identifiant. Ne jamais afficher le contenu du volume.
+
+Après fusion, attendre que `kubectl --context bleu-kalecgos -n shepod get externalsecret mimiron-core` indique `SecretSynced`. Sur une VM déjà installée, hors tâche active, vérifier la projection puis actualiser l’unité systemd dans Debian.
+
+```sh
+sudo sh -ec '
+  cd /opt/mimiron
+  grep -qx SHEPOD_PROVIDER=claude-code config.env
+  grep -qx SHEPOD_MODEL=claude-opus-5-6 config.env
+  grep -q SHEPOD_CLAUDE_OAUTH_TOKEN launch
+  grep -q "^LoadCredential=claude-oauth-token:" mimiron.service
+  test -s /opt/core/claude-oauth-token
+  install -m 644 mimiron.service /etc/systemd/system/mimiron.service
+  systemctl daemon-reload
+  systemctl restart mimiron
+'
+curl -sS --retry 5 --retry-connrefused --retry-delay 1 http://127.0.0.1:18082/readyz
+```
+
+Si une vérification échoue, attendre la mise à jour des fichiers avant de redémarrer. Les nouvelles installations passent directement par l’installateur. Pour renouveler le jeton, refaire le patch, attendre le rafraîchissement d’ESO et du volume puis redémarrer seulement `mimiron.service`.
 
 ## Première mise en service
 
@@ -77,7 +113,7 @@ Lancer la commande suivante dans la VM hors tâche active. Lors de la migration,
 sudo sh /opt/mimiron/install
 ```
 
-L’installation prépare les outils dans Debian, puis arrête l’ancien service. Elle conserve le montage de `/srv/mimiron/home` sur `/home/node` et transfère les fichiers de l’UID 1000 au compte `mimiron`. La connexion Codex reste sur le même disque. Le service systemd lance Node.js sur la VM. Les conteneurs Docker restent disponibles pour le développement.
+L’installation prépare les outils dans Debian, puis arrête l’ancien service. Elle conserve le montage de `/srv/mimiron/home` sur `/home/node` et transfère les fichiers de l’UID 1000 au compte `mimiron`. Le service systemd lance Node.js sur la VM. Les conteneurs Docker restent disponibles pour le développement.
 
 ## Vérifications dans Debian
 
@@ -92,13 +128,14 @@ sudo -Hu mimiron sh -ec 'cd && node -v && docker version && docker compose versi
 curl -sS http://127.0.0.1:18082/readyz
 ```
 
-Attendre un processus `node` sous `mimiron` et aucun conteneur du même nom. Si `/readyz` demande la connexion ChatGPT, autoriser la connexion par code dans ChatGPT et exécuter dans la VM, hors tâche active, puis vérifier à nouveau.
+Attendre un processus `node` sous `mimiron` et aucun conteneur du même nom. Vérifier que la sonde indique `ready`, puis tester un message dans une nouvelle conversation avec Mimiron pour confirmer l’accès à Opus 5.6.
+
+Si la sonde signale une ancienne connexion Codex, [Shepod refuse le mélange des comptes](https://github.com/jbwittner/shepod/blob/d93b29f/docs/configuration.md#provider-and-model). Uniquement dans ce cas, déconnecter Codex sous le compte de Mimiron, hors tâche active.
 
 ```sh
 sudo systemctl stop mimiron
-sudo -Hu mimiron sh -ec 'cd && exec codex login --device-auth'
+sudo -Hu mimiron sh -ec 'cd && exec codex logout'
 sudo systemctl start mimiron
-curl -fsS http://127.0.0.1:18082/readyz
 ```
 
 Attendu, seul `jbwittner/shepod` est listé, le contrôle de santé réussit et les deux agents apparaissent dans Shepod. Refaire le contrôle GitHub après une heure pour confirmer la rotation. Demander à Mimiron de cloner Shepod, puis de lancer `pnpm install --frozen-lockfile` et `pnpm check` avec le PostgreSQL de test. Utiliser les simulations du dépôt pour les fournisseurs IA. Ne pas réutiliser les identifiants de production.

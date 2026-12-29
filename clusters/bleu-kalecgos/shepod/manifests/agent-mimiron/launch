@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
-# Shepod lit le jeton dans son environnement et le retire au démarrage.
+# Shepod retire ces variables de son environnement après lecture.
 SHEPOD_CORE_TOKEN=$(cat "$CREDENTIALS_DIRECTORY/core-token")
-export SHEPOD_CORE_TOKEN
+SHEPOD_CLAUDE_OAUTH_TOKEN=$(cat "$CREDENTIALS_DIRECTORY/claude-oauth-token")
+export SHEPOD_CORE_TOKEN SHEPOD_CLAUDE_OAUTH_TOKEN
 exec /usr/local/bin/shepod-agent
