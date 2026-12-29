@@ -3,8 +3,6 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: mimiron
-  annotations:
-    argocd.argoproj.io/sync-wave: "-1"
 spec:
   podSelector:
     matchLabels:
@@ -23,10 +21,7 @@ spec:
         - {protocol: UDP, port: 53}
         - {protocol: TCP, port: 53}
     - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: shepod
-          podSelector:
+        - podSelector:
             matchLabels:
               app.kubernetes.io/name: shepod-core
       ports:

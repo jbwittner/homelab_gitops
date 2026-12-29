@@ -8,9 +8,9 @@ set -euo pipefail
 REGISTRY=https://ghcr.io
 OWNER=jbwittner
 MANIFESTS="clusters/bleu-kalecgos/shepod/manifests"
-# un StatefulSet par dossier agent-<n>/ (glob développé à l'usage de $FILES, non quoté)
+# Agents en pod (glob développé à l'usage de $FILES, non quoté)
 # Mimiron construit son image dans sa VM depuis le FROM du Dockerfile.
-FILES="$MANIFESTS/core/deployment.yaml $MANIFESTS/agent-*/statefulset.yaml clusters/bleu-kalecgos/mimiron/manifests/Dockerfile"
+FILES="$MANIFESTS/core/deployment.yaml $MANIFESTS/agent-*/statefulset.yaml $MANIFESTS/agent-mimiron/Dockerfile"
 # tags datés, triables ; les anciens main-<sha> lisaient les secrets dans des fichiers
 TAG_PATTERN='^main-[0-9]{14}-[0-9a-f]{7}$'
 INDEX_TYPES="application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json"
