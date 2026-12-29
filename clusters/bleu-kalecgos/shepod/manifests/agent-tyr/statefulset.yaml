@@ -23,6 +23,9 @@ spec:
     spec:
       # Codex renouvelle sa connexion : coupé en plein renouvellement (défaut 30 s), il la perdrait
       terminationGracePeriodSeconds: 110
+      # accès Kubernetes par le kubeconfig seul (kubeconfig.externalsecret.yaml), même chemin pour
+      # les deux clusters : pas de jeton projeté en plus
+      automountServiceAccountToken: false
       # PVC créé en root : le groupe 1000 (node) le rend inscriptible par l'agent
       securityContext:
         fsGroup: 1000
@@ -82,6 +85,10 @@ spec:
               mountPath: /etc/gitconfig
               subPath: gitconfig
               readOnly: true
+            # dossier entier, jamais subPath : un nouveau jeton arrive sans redémarrage
+            - name: kube
+              mountPath: /etc/shepod-kube
+              readOnly: true
       volumes:
         # jeton GitHub App (github-app.yaml) : sans lui, le pod attend en ContainerCreating
         - name: github-token
@@ -92,6 +99,12 @@ spec:
           configMap:
             name: shepod-agent-tyr-github
             defaultMode: 0555
+        # optional : un champ absent d'OpenBao ne bloque pas le démarrage, seul le kubeconfig manque
+        - name: kube
+          secret:
+            secretName: shepod-agent-tyr-kubeconfig
+            defaultMode: 0440
+            optional: true
   # immuable : y toucher impose de supprimer le StatefulSet en --cascade=orphan ; la taille ne
   # vaut que pour un PVC à créer
   volumeClaimTemplates:

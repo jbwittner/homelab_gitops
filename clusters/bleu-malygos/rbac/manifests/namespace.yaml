@@ -3,3 +3,9 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: hermes
+---
+# Idem pour shepod : seulement le compte de lecture de l'agent tyr (qui tourne sur kalecgos)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shepod

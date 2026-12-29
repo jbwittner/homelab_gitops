@@ -9,7 +9,7 @@ spec:
   project: default
   destination:
     name: bleu-malygos
-  # comptes de service et RBAC (Hermes en lecture) ; voir doc/hermes.md
+  # comptes de service et RBAC (Hermes et tyr en lecture) ; voir doc/hermes.md, doc/shepod.md
   source:
     repoURL: https://github.com/jbwittner/homelab_gitops.git
     targetRevision: main
