@@ -1,6 +1,6 @@
 # Mimiron, agent de développement de Shepod
 
-`mimiron-kalecgos` gère la VM `shepod-agent-mimiron` dans `shepod-dev`. Elle rejoint le [core existant](shepod.md) en WebSocket sur 8081. Le service de l’agent écoute sur 18082 pour laisser 8082 au projet en développement.
+L’Application `shepod-kalecgos` gère la VM `shepod-agent-mimiron` dans `shepod`, depuis [agent-mimiron/](../clusters/bleu-kalecgos/shepod/manifests/agent-mimiron/). Elle rejoint le [core existant](shepod.md) en WebSocket sur 8081. Le service de l’agent écoute sur 18082 pour laisser 8082 au projet en développement.
 
 | Ressource | Choix |
 |---|---|
@@ -29,13 +29,12 @@ bao kv put secret/shepod/agent-mimiron \
 
 ## Première mise en service
 
-Attendre la synchronisation des deux Applications. Vérifier que les ExternalSecret sont prêts et que celui du core a été rafraîchi depuis la fusion. Relancer le core hors conversation active, car il ne lit les jetons qu’au démarrage. Son unique réplique sera brièvement indisponible.
+Attendre la synchronisation de `shepod-kalecgos`. Vérifier que les ExternalSecret sont prêts et que celui du core a été rafraîchi depuis la fusion. Relancer le core hors conversation active, car il ne lit les jetons qu’au démarrage. Son unique réplique sera brièvement indisponible.
 
 ```sh
-kubectl --context bleu-kalecgos -n shepod-dev get externalsecret,vm,vmi,dv,pvc
-kubectl --context bleu-kalecgos -n shepod get externalsecret shepod-core
+kubectl --context bleu-kalecgos -n shepod get externalsecret,vm,vmi,dv,pvc
 kubectl --context bleu-kalecgos -n shepod rollout restart deployment/shepod-core
-virtctl --context bleu-kalecgos -n shepod-dev ssh -i /chemin/vers/mimiron debian@vm/shepod-agent-mimiron
+virtctl --context bleu-kalecgos -n shepod ssh -i /chemin/vers/mimiron debian@vm/shepod-agent-mimiron
 ```
 
 Dans la VM, attendre la construction de l’image, puis connecter Codex une fois par code avec le compte prévu pour Mimiron. Autoriser la connexion par code dans ChatGPT au préalable.
@@ -56,4 +55,4 @@ Attendu, seul `jbwittner/shepod` est listé, le contrôle de santé réussit et 
 - Le [script de mise à jour](shepod.md#mise-à-jour) modifie aussi le Dockerfile. Après synchronisation des fichiers via virtiofs et hors tâche active, lancer `sudo systemctl restart mimiron` dans la VM. Le service reconstruit l’image et conserve les sessions. Le code cloud-init ne s’exécute qu’au premier démarrage.
 - Les jetons GitHub sont renouvelés par ESO toutes les 30 minutes et relus par appel. Une rotation de `core_token` demande de relancer le core et le service après synchronisation.
 - BuildKit limite son cache à environ 8 Go. Surveiller `df -h /srv/mimiron` et `sudo docker system df`. Ne pas supprimer les volumes des projets.
-- Pour retirer Mimiron, arrêter le service, retirer son entrée du core par PR et relancer ce dernier après synchronisation. Révoquer les accès et retirer son profil. Le retrait de l’Application laisse les ressources en place. Inventorier et conserver les travaux avant toute suppression de la VM, qui peut supprimer ses DataVolume et PVC.
+- Pour retirer Mimiron, arrêter le service, retirer son entrée du core par PR et relancer ce dernier après synchronisation. Révoquer les accès et retirer son profil. Retirer uniquement `agent-mimiron` du Kustomize de Shepod. ArgoCD demande confirmation avant de supprimer la VM (`Prune=confirm`). Conserver les travaux avant de confirmer, car les DataVolume et PVC peuvent disparaître avec la VM.

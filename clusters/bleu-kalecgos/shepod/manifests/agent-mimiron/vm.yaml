@@ -4,6 +4,8 @@ metadata:
   name: shepod-agent-mimiron
   annotations:
     argocd.argoproj.io/sync-wave: "1"
+    # La suppression de la VM peut entraîner celle de ses deux disques CDI.
+    argocd.argoproj.io/sync-options: Prune=confirm
 spec:
   runStrategy: Always
   dataVolumeTemplates:

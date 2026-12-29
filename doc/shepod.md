@@ -2,7 +2,7 @@
 
 Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod), public) : un **core** (API, front, WebSocket des agents), sa base PostgreSQL par CloudNativePG, et un **agent en pod**, `tyr` (`<n>` dans les noms ci-dessous : dossier `agent-tyr`, pod `shepod-agent-tyr-0`), qui tourne avec Codex et un compte ChatGPT. Un seul env, namespace `shepod`, `shepod.app.yaml` + `manifests/` (un dossier `core/`, un dossier par agent). Référence amont : [installation](https://github.com/jbwittner/shepod/blob/main/docs/installation.md), [configuration](https://github.com/jbwittner/shepod/blob/main/docs/configuration.md).
 
-Un deuxième agent, [Mimiron](mimiron.md), tourne dans une VM. Il partage le core et possède son propre namespace, son profil et sa GitHub App. Les procédures StatefulSet ci-dessous concernent les agents en pod.
+Le dossier [agent-mimiron](../clusters/bleu-kalecgos/shepod/manifests/agent-mimiron/) contient la VM KubeVirt de [Mimiron](mimiron.md). Il partage le namespace et le core de Tyr et possède son propre profil et sa GitHub App. Les procédures StatefulSet concernent les agents en pod.
 
 | Fichier | Rôle |
 |---|---|
@@ -31,11 +31,11 @@ Un deuxième agent, [Mimiron](mimiron.md), tourne dans une VM. Il partage le cor
 | Exposition | LAN seulement : une page de connexion à jeton unique (`SHEPOD_FRONT_TOKEN`), pas de comptes ; pas de forward-auth sur la Gateway Cilium |
 | Connexion | cookie de session `Secure` (HTTPS obligatoire, fourni par la Gateway), valable 30 jours, signé avec le jeton : changer `front_token` déconnecte tout le monde |
 | Un core | registre des agents en mémoire : `replicas: 1`, `Recreate` (jamais deux cores face aux mêmes agents) |
-| Un pod par agent | le core refuse une seconde instance vivante du même agent : un StatefulSet par agent, jamais `replicas: 2` |
+| Une instance par agent | Le core refuse une seconde instance du même agent. Un StatefulSet à un réplica pour Tyr, une VM pour Mimiron |
 | Disque des agents | `/home/node` (worktrees, sessions), jetable : pas de Velero. PVC neuf = vide (l'image n'y met rien). Celui de `tyr` porte sa connexion ChatGPT : ni copie ni restauration |
 | sudo | contrat de l'image agent : pas de `allowPrivilegeEscalation: false` ; PodSecurity `baseline` |
 | Versions | core et agents au **même tag** : le core n'accepte que la version de contrat courante ou précédente |
-| Config | non secrète dans `config.env` de chaque dossier (ConfigMaps suffixées d'un hash : une modif relance les pods) ; secrets en `secretKeyRef` dans les manifestes |
+| Config des pods | non secrète dans `config.env` de chaque dossier (ConfigMaps suffixées d'un hash : une modif relance les pods) ; secrets en `secretKeyRef` dans les manifestes |
 | Secrets | lus au démarrage puis retirés de l'environnement : un changement demande un redémarrage |
 
 ## Secrets (OpenBao)
@@ -151,7 +151,7 @@ kubectl --context $C auth can-i get secrets -A --as=$AS
 kubectl --context $C auth can-i create pods -A --as=$AS
 ```
 
-## Ajouter un agent
+## Ajouter un agent en pod
 
 Exemple : `qa`, avec Codex comme `tyr` (sa connexion ChatGPT est à faire aussi, « Agent Codex »). Un agent Claude Code demande en plus un champ `claude_oauth_token` (sortie de `claude setup-token`) dans son secret ; modèle dans l'historique git : `agent-sre`, commit `a10c4f7`.
 
@@ -162,7 +162,7 @@ Exemple : `qa`, avec Codex comme `tyr` (sa connexion ChatGPT est à faire aussi,
 5. `shepod-profiles` : ajouter `qa` à `shepod.yaml`.
 6. Commit, puis relancer le core une fois le Secret `shepod-core` à jour : il lit la liste au démarrage seulement (`rollout restart deployment/shepod-core`).
 
-## Retirer un agent
+## Retirer un agent en pod
 
 1. Inverse des étapes 2 à 5 ci-dessus (supprimer le dossier `agent-<n>/`) ; commit : ArgoCD (`prune`) supprime StatefulSet, ConfigMap et ExternalSecret.
 2. `rollout restart deployment/shepod-core` une fois `shepod-core` à jour.
