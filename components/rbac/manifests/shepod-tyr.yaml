@@ -1,0 +1,34 @@
+# Compte de LECTURE de l'agent tyr de Shepod, identique sur les deux clusters :
+# system:serviceaccount:shepod:shepod-agent-tyr (doc/shepod.md, « Accès Kubernetes de tyr »).
+# Le Namespace n'est pas ici : sur kalecgos il appartient à shepod-kalecgos, sur malygos à l'overlay.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: shepod-agent-tyr
+  namespace: shepod
+---
+# Jeton longue durée, rempli par Kubernetes (rien de sensible dans Git), copié à la main dans OpenBao
+# (secret/shepod/agent-tyr). Le supprimer révoque le jeton ; ArgoCD recrée le Secret, à recopier.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: shepod-agent-tyr-token
+  namespace: shepod
+  annotations:
+    kubernetes.io/service-account.name: shepod-agent-tyr
+type: kubernetes.io/service-account-token
+---
+# `view` : lecture des ressources namespacées, logs des pods compris, SANS Secrets ni
+# exec/port-forward/attach. L'agent exécute du code décidé par un LLM : tout droit ajouté est à lui.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: shepod-agent-tyr-view
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - kind: ServiceAccount
+    name: shepod-agent-tyr
+    namespace: shepod

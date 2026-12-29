@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
   - externalsecret.yaml
   - github-app.yaml
+  - kubeconfig.externalsecret.yaml
   - statefulset.yaml
 # config non secrète ; nom suffixé d'un hash, réécrit dans le StatefulSet : une modif relance le pod
 configMapGenerator:

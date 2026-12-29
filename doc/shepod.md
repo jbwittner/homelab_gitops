@@ -17,6 +17,8 @@ Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod
 | `clusters/bleu-kalecgos/shepod/manifests/agent-<n>/externalsecret.yaml` | `secret/shepod/agent-<n>` → Secret `shepod-agent-<n>` : `core-token` (champ `core_token`) |
 | `clusters/bleu-kalecgos/shepod/manifests/agent-<n>/statefulset.yaml` | StatefulSet mono-réplica, PVC 10 Gi `openebs-lvm` sur `/home/node`, `fsGroup: 1000` |
 | `clusters/bleu-kalecgos/shepod/manifests/agent-tyr/github-app.yaml`, `github/` | jeton GitHub App de `tyr`, `gh` et `gitconfig` qui le lisent (« GitHub App de tyr ») |
+| `clusters/bleu-kalecgos/shepod/manifests/agent-tyr/kubeconfig.externalsecret.yaml` | Secret `shepod-agent-tyr-kubeconfig` sur `/etc/shepod-kube` : kubeconfig à deux contextes (« Accès Kubernetes de tyr ») |
+| `components/rbac/manifests/shepod-tyr.yaml` | compte `shepod-agent-tyr`, son jeton et ses droits, identiques sur les deux clusters |
 | `clusters/bleu-malygos/external-services/manifests/shepod.yaml` | relais de `shepod.lan.wittner.tech` vers kalecgos |
 | `script/shepod-update.sh` | passe core et agents au dernier tag publié, puis commite |
 
@@ -43,6 +45,7 @@ Un secret par partie, comme les dossiers de `manifests/` :
 | `secret/shepod/core` | `front_token` : jeton à coller sur la page de connexion | core |
 | `secret/shepod/agent-<n>` | `core_token` : jeton de l'agent auprès du core | l'agent et le core |
 | `secret/shepod/agent-tyr` | `github_app_private_key` : clé privée de sa GitHub App | ESO seulement |
+| `secret/shepod/agent-tyr` | `kalecgos_token`, `kalecgos_ca`, `malygos_token`, `malygos_ca` : accès Kubernetes | l'agent, dans son kubeconfig |
 
 Jetons hexadécimaux (sans virgule ni espace : ce sont les séparateurs de `SHEPOD_CORE_TOKENS`) :
 
@@ -108,13 +111,50 @@ kubectl --context bleu-kalecgos -n shepod get externalsecret
 kubectl --context bleu-kalecgos -n shepod exec shepod-agent-tyr-0 -- gh api installation/repositories --jq '.repositories[].full_name'
 ```
 
+## Accès Kubernetes de tyr
+
+Compte `system:serviceaccount:shepod:shepod-agent-tyr`, mêmes manifestes sur les deux clusters, ClusterRole `view` : ressources namespacées et logs des pods ; ni Secrets, ni exec, ni écriture. Changer ses droits : `components/rbac/manifests/shepod-tyr.yaml`.
+
+| Contexte | Serveur | Jeton (longue durée) |
+|---|---|---|
+| `bleu-kalecgos` (défaut) | `https://kubernetes.default.svc` | `kalecgos_token` |
+| `bleu-malygos` | `https://192.168.1.15:6443` | `malygos_token` |
+
+`kubectl` n'est pas dans l'image agent : l'ajouter à une image dérivée, ou l'installer dans `/home/node/.local/bin` (gardé par le PVC).
+
+Copier les jetons (après le sync de `rbac-kalecgos` et `rbac-malygos`, et à chaque rotation) ; rien n'est affiché :
+
+```sh
+for C in kalecgos malygos; do
+  TOKEN=$(kubectl --context bleu-$C -n shepod get secret shepod-agent-tyr-token -o jsonpath='{.data.token}' | base64 -d)
+  CA_DATA=$(kubectl --context bleu-$C -n shepod get secret shepod-agent-tyr-token -o jsonpath='{.data.ca\.crt}')
+  bao kv patch secret/shepod/agent-tyr ${C}_token="$TOKEN" ${C}_ca="$CA_DATA" >/dev/null
+done
+unset TOKEN CA_DATA
+kubectl --context bleu-kalecgos -n shepod annotate externalsecret shepod-agent-tyr-kubeconfig force-sync=$(date +%s) --overwrite
+```
+
+Sans le `annotate` : effet sous 1 h. Pas de redémarrage du pod. Un des quatre champs absent : pas de kubeconfig du tout, l'agent démarre sans.
+
+Rotation : `kubectl --context bleu-<cluster> -n shepod delete secret shepod-agent-tyr-token` (révoque l'ancien ; ArgoCD le recrée), puis copier.
+
+Vérifier (attendu : `yes`, puis `no` partout) :
+
+```sh
+C=bleu-kalecgos   # puis bleu-malygos
+AS=system:serviceaccount:shepod:shepod-agent-tyr
+kubectl --context $C auth can-i list pods -A --as=$AS
+kubectl --context $C auth can-i get secrets -A --as=$AS
+kubectl --context $C auth can-i create pods -A --as=$AS
+```
+
 ## Ajouter un agent
 
 Exemple : `qa`, avec Codex comme `tyr` (sa connexion ChatGPT est à faire aussi, « Agent Codex »). Un agent Claude Code demande en plus un champ `claude_oauth_token` (sortie de `claude setup-token`) dans son secret ; modèle dans l'historique git : `agent-sre`, commit `a10c4f7`.
 
 1. `bao kv put secret/shepod/agent-qa core_token="$(openssl rand -hex 32)"`.
 2. `core/externalsecret.yaml` : clé `qa` (champ `core_token` de `shepod/agent-qa`) et entrée `,qa={{ .qa }}` dans `tokens`.
-3. Copier le dossier : `cp -R clusters/bleu-kalecgos/shepod/manifests/agent-tyr clusters/bleu-kalecgos/shepod/manifests/agent-qa`, puis remplacer `tyr` par `qa` dans ses fichiers (chemin OpenBao compris) ; sans GitHub App, retirer `github-app.yaml`, `github/` et leurs volumes.
+3. Copier le dossier : `cp -R clusters/bleu-kalecgos/shepod/manifests/agent-tyr clusters/bleu-kalecgos/shepod/manifests/agent-qa`, puis remplacer `tyr` par `qa` dans ses fichiers (chemin OpenBao compris) ; sans GitHub App, retirer `github-app.yaml`, `github/` et leurs volumes ; sans accès Kubernetes, `kubeconfig.externalsecret.yaml`, son volume et `KUBECONFIG` (avec : copier aussi `components/rbac/manifests/shepod-tyr.yaml`).
 4. `kustomization.yaml` (racine de `manifests/`) : ajouter `agent-qa` aux `resources`.
 5. `shepod-profiles` : ajouter `qa` à `shepod.yaml`.
 6. Commit, puis relancer le core une fois le Secret `shepod-core` à jour : il lit la liste au démarrage seulement (`rollout restart deployment/shepod-core`).
