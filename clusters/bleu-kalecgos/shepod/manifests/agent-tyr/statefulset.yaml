@@ -2,7 +2,8 @@
 # agent), disque /home/node (PVC RWO).
 # Le disque porte la connexion ChatGPT (~/.codex) : ni copie, ni sauvegarde Velero, ni restauration
 # (jetons à usage unique) ; perdu, refaire la connexion (doc/shepod.md, « Agent Codex »).
-# Ligne image : Renovate ou script/shepod-update.sh, même tag que le core.
+# Image dérivée de shepod-agent (kubectl, helm), publiée par shepod-profiles : son tag n'est pas celui
+# du core. Ligne image : Renovate ou script/shepod-update.sh.
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -31,7 +32,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: agent
-          image: ghcr.io/jbwittner/shepod-agent:main-20261227144527-d93b29f@sha256:b065e623d0866f1ebdb153155f1d21348d18d92868f41aede60d77c8c5ea9d97
+          image: ghcr.io/jbwittner/shepod-agent-tyr:main-20261229145336-01fed0f@sha256:f1797b009131a6ced3ed5b97c925c95f0b316390331acc587d5b5cc43059d1a7
           # config non secrète, nom de l'agent compris : config.env (ConfigMap shepod-agent-tyr-config)
           envFrom:
             - configMapRef:

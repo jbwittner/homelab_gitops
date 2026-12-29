@@ -20,7 +20,7 @@ Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod
 | `clusters/bleu-kalecgos/shepod/manifests/agent-tyr/kubeconfig.externalsecret.yaml` | Secret `shepod-agent-tyr-kubeconfig` sur `/etc/shepod-kube` : kubeconfig à deux contextes (« Accès Kubernetes de tyr ») |
 | `components/rbac/manifests/shepod-tyr.yaml` | compte `shepod-agent-tyr`, son jeton et ses droits, identiques sur les deux clusters |
 | `clusters/bleu-malygos/external-services/manifests/shepod.yaml` | relais de `shepod.lan.wittner.tech` vers kalecgos |
-| `script/shepod-update.sh` | passe core et agents au dernier tag publié, puis commite |
+| `script/shepod-update.sh` | passe core, agents et sous-images au dernier tag utilisable, puis commite |
 
 ## Contraintes
 
@@ -120,7 +120,7 @@ Compte `system:serviceaccount:shepod:shepod-agent-tyr`, mêmes manifestes sur le
 | `bleu-kalecgos` (défaut) | `https://kubernetes.default.svc` | `kalecgos_token` |
 | `bleu-malygos` | `https://192.168.1.15:6443` | `malygos_token` |
 
-`kubectl` n'est pas dans l'image agent : l'ajouter à une image dérivée, ou l'installer dans `/home/node/.local/bin` (gardé par le PVC).
+`kubectl` et `helm` viennent de l'image de tyr, `shepod-agent-tyr` (« Mise à jour ») ; `shepod-agent` ne les a pas.
 
 Copier les jetons (après le sync de `rbac-kalecgos` et `rbac-malygos`, et à chaque rotation) ; rien n'est affiché :
 
@@ -170,14 +170,18 @@ Exemple : `qa`, avec Codex comme `tyr` (sa connexion ChatGPT est à faire aussi,
 
 Images `ghcr.io/jbwittner/shepod-core` et `shepod-agent`, tag `main-<date UTC>-<sha>` publié par la CI de Shepod à chaque commit sur `main`, épinglé à son digest.
 
+`tyr` utilise `ghcr.io/jbwittner/shepod-agent-tyr` : `shepod-agent` plus `kubectl` et `helm`, publiée par `shepod-profiles`. Même format de tag, mais date et sha propres : la version de Shepod n'y figure pas. Le script la déduit des couches de l'image ; Renovate ne la vérifie pas : avant de merger sa PR, contrôler le `FROM` de `images/agent-tyr/Dockerfile` (`shepod-profiles`).
+
 - **Renovate** : groupe `shepod` (core et agents dans une même PR), sans délai de 7 jours, merge manuel (`renovate.json`).
 - **À la main**, depuis la racine du dépôt :
 
 ```sh
-script/shepod-update.sh                                  # dernier tag commun au core et à l'agent
+script/shepod-update.sh                                  # dernier tag utilisable
 script/shepod-update.sh main-20261221170855-dae4a6d      # ce tag précis
 git push                                                 # puis PR
 ```
+
+Sous-images (`shepod-agent-<n>`, trouvées dans les manifestes) : le script prend leur dernier tag construit sur le tag de Shepod choisi. Sans argument, il saute les tags de Shepod sur lesquels une sous-image manque encore, et ne redescend jamais sous le core en place ; avec un tag, il s'arrête. Pour débloquer : monter le `FROM` dans `shepod-profiles`, attendre sa CI, relancer.
 
 Le script réécrit les lignes `image:` (`tag@sha256:…`) et commite `chore(shepod): déployer <tag>` ; il ne pousse pas.
 
