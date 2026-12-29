@@ -54,6 +54,11 @@
       "automerge": false
     },
     {
+      "description": "KubeVirt et CDI gèrent des CRD et les disques des VM. Vérifier la compatibilité Kubernetes avant la fusion.",
+      "matchPackageNames": ["kubevirt/kubevirt", "kubevirt/containerized-data-importer"],
+      "automerge": false
+    },
+    {
       "description": "CNI (Cilium) et CSI (OpenEBS) : un redéploiement coupe réseau ou stockage (Gateway malygos, donc accès OpenBao depuis kalecgos) : merge manuel, à un moment choisi",
       "matchPackageNames": ["cilium", "openebs"],
       "automerge": false
