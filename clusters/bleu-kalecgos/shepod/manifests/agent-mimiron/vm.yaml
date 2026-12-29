@@ -61,6 +61,8 @@ spec:
           interfaces:
             - name: default
               masquerade: {}
+              # Conserver la MAC du premier démarrage de Debian sur ce disque.
+              macAddress: "12:07:98:dc:4a:ba"
               ports:
                 - {port: 22, protocol: TCP}
           disks:
