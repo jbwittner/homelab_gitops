@@ -42,25 +42,23 @@ playwright install --with-deps chromium
 chmod -R a+rX /opt/browsers
 install -m 755 gh "$stage/bin/gh"
 
-# L’accès npm est distinct de la GitHub App. Jamais de jeton dans un fichier
-# ou dans l’environnement du service. Aucun script npm pendant l’installation.
-(
-  export NPM_CONFIG_USERCONFIG="$stage/npmrc" NPM_CONFIG_CACHE="$stage/npm-cache"
+# Le montage disparaît à la sortie du processus, y compris si npm échoue.
+mkdir -m 700 "$stage/npm-secret"
+unshare --mount --propagation private sh -eu -s -- "$stage" "$sha" <<'NPM'
+  stage=$1
+  sha=$2
+  mount -t virtiofs -o ro,nosuid,nodev,noexec npm "$stage/npm-secret"
+  export NPM_CONFIG_USERCONFIG="$stage/npm-secret/npmrc" NPM_CONFIG_CACHE="$stage/npm-cache"
   export NPM_CONFIG_LOGS_MAX=0 NPM_CONFIG_IGNORE_SCRIPTS=true NPM_CONFIG_AUDIT=false
-  cat > "$NPM_CONFIG_USERCONFIG" <<'NPM'
-@jbwittner:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=${SHEPOD_NPM_TOKEN}
-NPM
-  SHEPOD_NPM_TOKEN=$(systemd-ask-password --echo=no --timeout=0 'GitHub Packages (PAT classic, read:packages)')
-  test -n "$SHEPOD_NPM_TOKEN"
-  export SHEPOD_NPM_TOKEN
+  test -s "$NPM_CONFIG_USERCONFIG"
   versions=$(npm view @jbwittner/shepod-agent versions --json)
   version=$(printf '%s' "$versions" | jq -er --arg suffix "-main-$sha" '
     map(select(endswith($suffix))) |
     if length == 1 then .[0] else error("Version npm absente ou ambiguë") end')
   npm install --global --prefix "$stage" "@jbwittner/shepod-agent@$version"
-)
-rm -rf "$stage/npmrc" "$stage/npm-cache"
+NPM
+rmdir "$stage/npm-secret"
+rm -rf "$stage/npm-cache"
 # Réutiliser la version de Codex livrée avec l’agent pour la connexion.
 agent=lib/node_modules/@jbwittner/shepod-agent
 ln -s "../$agent/node_modules/@openai/codex/bin/codex.js" "$stage/bin/codex"

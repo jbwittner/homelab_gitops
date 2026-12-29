@@ -30,6 +30,19 @@ bao kv put secret/shepod/agent-mimiron \
   ssh_public_key=@/chemin/vers/mimiron.pub
 ```
 
+5. Compléter le chemin existant avec un [jeton personnel GitHub classique](https://github.com/settings/tokens) limité à `read:packages` pour [GitHub Packages](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry). Sur une VM existante, exécuter uniquement cette étape dans une session OpenBao autorisée. La saisie est masquée et [le patch](https://openbao.org/docs/commands/kv/patch/) conserve les autres champs.
+
+```sh
+bash -ec '
+  read -rsp "GitHub PAT (read:packages) : " npm_token
+  echo
+  test -n "$npm_token"
+  printf %s "$npm_token" | bao kv patch -mount=secret shepod/agent-mimiron npm_token=-
+'
+```
+
+L’ExternalSecret `mimiron-npm` fournit un fichier npmrc au volume virtiofs `npm`. L’installateur le monte en lecture seule dans un espace de montage privé pendant la récupération du paquet. Le service ne reçoit pas le jeton dans son environnement. Un processus privilégié dans la VM peut toutefois remonter ce volume, y compris via Docker. Utiliser un compte aux accès limités et renouveler le jeton avant expiration avec la même commande.
+
 ## Première mise en service
 
 Attendre la synchronisation de `shepod-kalecgos`. Vérifier que les ExternalSecret sont prêts et que celui du core a été rafraîchi depuis la fusion. Relancer le core hors conversation active, car il ne lit les jetons qu’au démarrage. Son unique réplique sera brièvement indisponible.
@@ -44,9 +57,19 @@ Sur un disque neuf, attendre la fin de `cloud-init status --wait` dans Debian. L
 
 ## Installation native et migration
 
-Attendre la synchronisation Argo CD et la présence de `/opt/mimiron/install` dans Debian. Si le montage virtiofs reste ancien, attendre la prochaine recréation de l’instance ou la planifier hors tâche active. Ne pas supprimer la VM ni les volumes.
+Attendre la synchronisation Argo CD. Vérifier que `mimiron-npm` est prêt et que la VM référence le volume avant toute recréation de l’instance.
 
-Préparer un [jeton personnel GitHub classique](https://github.com/settings/tokens) temporaire limité à `read:packages`. Le registre npm de GitHub exige une authentification, même pour ce paquet public. Le saisir uniquement à l’invite masquée de l’installateur dans la VM. Il ne sert ni au service ni à Git. Le révoquer après installation.
+```sh
+kubectl --context bleu-kalecgos -n shepod get externalsecret mimiron-npm
+kubectl --context bleu-kalecgos -n shepod get vm,vmi -o 'custom-columns=OBJET:.kind,NOM:.metadata.name,VOLUMES-VM:.spec.template.spec.volumes[*].name,VOLUMES-VMI:.spec.volumes[*].name'
+```
+
+Si seule la VM référence `npm`, terminer les tâches en cours puis recréer uniquement la VMI. La session SSH sera coupée. La stratégie `Always` relance l’instance avec les mêmes disques.
+
+```sh
+kubectl --context bleu-kalecgos -n shepod delete vmi shepod-agent-mimiron --wait=false
+kubectl --context bleu-kalecgos -n shepod get vmi -w
+```
 
 Lancer la commande suivante dans la VM hors tâche active. Lors de la migration, éviter de redémarrer l’ancien service après la synchronisation, son script de lancement a été remplacé.
 
@@ -82,7 +105,7 @@ Attendu, seul `jbwittner/shepod` est listé, le contrôle de santé réussit et 
 
 ## Maintenance
 
-- Après [mise à jour du core](shepod.md#mise-à-jour), vérifier la nouvelle référence dans `/opt/mimiron/core-image`. Hors tâche active, relancer `sudo sh /opt/mimiron/install` avec un jeton temporaire. Pour un simple redémarrage, `sudo systemctl restart mimiron` suffit sans jeton npm.
+- Après [mise à jour du core](shepod.md#mise-à-jour), vérifier la nouvelle référence dans `/opt/mimiron/core-image`. Hors tâche active, relancer `sudo sh /opt/mimiron/install`. Après une rotation, attendre le rafraîchissement de `mimiron-npm` par ESO avant de réinstaller. Pour un simple redémarrage, `sudo systemctl restart mimiron` suffit sans jeton npm.
 - Les jetons GitHub sont renouvelés par ESO toutes les 30 minutes et relus par appel. Une rotation de `core_token` demande de relancer le core et le service après synchronisation.
 - BuildKit limite son cache à environ 8 Go. Surveiller `df -h /srv/mimiron` et `sudo docker system df`. Ne pas supprimer les volumes des projets.
 - Pour retirer Mimiron, arrêter le service, retirer son entrée du core par PR et relancer ce dernier après synchronisation. Révoquer les accès et retirer son profil. Retirer uniquement `agent-mimiron` du Kustomize de Shepod. ArgoCD demande confirmation avant de supprimer la VM (`Prune=confirm`). Conserver les travaux avant de confirmer, car les DataVolume et PVC peuvent disparaître avec la VM.
