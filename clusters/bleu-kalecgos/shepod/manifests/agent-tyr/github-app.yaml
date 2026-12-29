@@ -1,0 +1,49 @@
+# GitHub App de l'agent tyr (doc/shepod.md). La clé privée ne va jamais dans le pod : ESO signe,
+# et l'agent ne reçoit qu'un jeton d'installation, valable 1 h, relu à chaque appel de gh et git.
+# Clé privée : OpenBao secret/shepod/agent-tyr, champ github_app_private_key ; lue par ESO seulement
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: shepod-agent-tyr-github-app
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: shepod-agent-tyr-github-app
+  data:
+    - secretKey: private-key.pem
+      remoteRef:
+        key: shepod/agent-tyr
+        property: github_app_private_key
+---
+# Dépôts et droits : ceux de l'installation de l'App, réglés sur GitHub
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: GithubAccessToken
+metadata:
+  name: shepod-agent-tyr-github
+spec:
+  appID: "6445781"
+  installID: "198930945"
+  auth:
+    privateKey:
+      secretRef:
+        name: shepod-agent-tyr-github-app
+        key: private-key.pem
+---
+# Clé token ; 30 min : le jeton (1 h) est remplacé bien avant d'expirer
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: shepod-agent-tyr-github-token
+spec:
+  refreshInterval: 30m
+  target:
+    name: shepod-agent-tyr-github-token
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: GithubAccessToken
+          name: shepod-agent-tyr-github

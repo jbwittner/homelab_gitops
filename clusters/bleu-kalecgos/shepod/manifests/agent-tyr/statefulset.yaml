@@ -70,6 +70,28 @@ spec:
           volumeMounts:
             - name: home
               mountPath: /home/node
+            # répertoire entier, jamais subPath : le jeton renouvelé n'y arriverait pas
+            - name: github-token
+              mountPath: /run/secrets/github
+              readOnly: true
+            - name: github-config
+              mountPath: /usr/local/bin/gh
+              subPath: gh
+              readOnly: true
+            - name: github-config
+              mountPath: /etc/gitconfig
+              subPath: gitconfig
+              readOnly: true
+      volumes:
+        # jeton GitHub App (github-app.yaml) : sans lui, le pod attend en ContainerCreating
+        - name: github-token
+          secret:
+            secretName: shepod-agent-tyr-github-token
+            defaultMode: 0440
+        - name: github-config
+          configMap:
+            name: shepod-agent-tyr-github
+            defaultMode: 0555
   # immuable : y toucher impose de supprimer le StatefulSet en --cascade=orphan ; la taille ne
   # vaut que pour un PVC à créer
   volumeClaimTemplates:

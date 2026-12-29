@@ -16,6 +16,7 @@ Harness d'agents de code ([jbwittner/shepod](https://github.com/jbwittner/shepod
 | `clusters/bleu-kalecgos/shepod/manifests/agent-<n>/config.env` | config non secrète de l'agent (`SHEPOD_AGENT_NAME`, `SHEPOD_PROVIDER`, `SHEPOD_MODEL`, port, URL du core) → ConfigMap `shepod-agent-<n>-config` ; port et URL du core répétés dans chaque agent |
 | `clusters/bleu-kalecgos/shepod/manifests/agent-<n>/externalsecret.yaml` | `secret/shepod/agent-<n>` → Secret `shepod-agent-<n>` : `core-token` (champ `core_token`) |
 | `clusters/bleu-kalecgos/shepod/manifests/agent-<n>/statefulset.yaml` | StatefulSet mono-réplica, PVC 10 Gi `openebs-lvm` sur `/home/node`, `fsGroup: 1000` |
+| `clusters/bleu-kalecgos/shepod/manifests/agent-tyr/github-app.yaml`, `github/` | jeton GitHub App de `tyr`, `gh` et `gitconfig` qui le lisent (« GitHub App de tyr ») |
 | `clusters/bleu-malygos/external-services/manifests/shepod.yaml` | relais de `shepod.lan.wittner.tech` vers kalecgos |
 | `script/shepod-update.sh` | passe core et agents au dernier tag publié, puis commite |
 
@@ -41,6 +42,7 @@ Un secret par partie, comme les dossiers de `manifests/` :
 |---|---|---|
 | `secret/shepod/core` | `front_token` : jeton à coller sur la page de connexion | core |
 | `secret/shepod/agent-<n>` | `core_token` : jeton de l'agent auprès du core | l'agent et le core |
+| `secret/shepod/agent-tyr` | `github_app_private_key` : clé privée de sa GitHub App | ESO seulement |
 
 Jetons hexadécimaux (sans virgule ni espace : ce sont les séparateurs de `SHEPOD_CORE_TOKENS`) :
 
@@ -82,13 +84,37 @@ kubectl --context bleu-kalecgos -n shepod exec -it shepod-agent-tyr-0 -- codex l
 
 Ne jamais y copier un `auth.json` : une connexion par agent, renouvelée par Codex lui-même. Changer de compte : [installation](https://github.com/jbwittner/shepod/blob/main/docs/installation.md#change-its-account).
 
+## GitHub App de tyr
+
+`tyr` ouvre des PR sur `homelab_gitops` au nom du bot de sa GitHub App. ESO garde la clé privée et génère un jeton d'installation (1 h, renouvelé toutes les 30 min), monté sur `/run/secrets/github/token` ; `gh` et `git` le relisent à chaque appel.
+
+| Point | |
+|---|---|
+| Droits | Contents RW, Pull requests RW, Metadata RO |
+| Dépôts | `homelab_gitops` seulement (« Only select repositories ») ; **jamais** `shepod-profiles` : pousser sur son `main` contrôle les agents |
+| `main` | **protégée** sur `homelab_gitops`, sans contournement pour l'App : un push y vaut déploiement, et toute commande de l'agent peut lire le jeton |
+| Identifiants | App ID et installation ID dans `github-app.yaml` ; slug et ID du bot dans `github/gitconfig` |
+
+ID du bot : `curl -s 'https://api.github.com/users/<slug>%5Bbot%5D' | jq .id`. Clé privée (`patch` : garde `core_token`) :
+
+```sh
+bao kv patch secret/shepod/agent-tyr github_app_private_key=@chemin/vers/cle.private-key.pem >/dev/null
+```
+
+Vérifier :
+
+```sh
+kubectl --context bleu-kalecgos -n shepod get externalsecret
+kubectl --context bleu-kalecgos -n shepod exec shepod-agent-tyr-0 -- gh api installation/repositories --jq '.repositories[].full_name'
+```
+
 ## Ajouter un agent
 
 Exemple : `qa`, avec Codex comme `tyr` (sa connexion ChatGPT est à faire aussi, « Agent Codex »). Un agent Claude Code demande en plus un champ `claude_oauth_token` (sortie de `claude setup-token`) dans son secret ; modèle dans l'historique git : `agent-sre`, commit `a10c4f7`.
 
 1. `bao kv put secret/shepod/agent-qa core_token="$(openssl rand -hex 32)"`.
 2. `core/externalsecret.yaml` : clé `qa` (champ `core_token` de `shepod/agent-qa`) et entrée `,qa={{ .qa }}` dans `tokens`.
-3. Copier le dossier : `cp -R clusters/bleu-kalecgos/shepod/manifests/agent-tyr clusters/bleu-kalecgos/shepod/manifests/agent-qa`, puis remplacer `tyr` par `qa` dans ses quatre fichiers (chemin OpenBao compris).
+3. Copier le dossier : `cp -R clusters/bleu-kalecgos/shepod/manifests/agent-tyr clusters/bleu-kalecgos/shepod/manifests/agent-qa`, puis remplacer `tyr` par `qa` dans ses fichiers (chemin OpenBao compris) ; sans GitHub App, retirer `github-app.yaml`, `github/` et leurs volumes.
 4. `kustomization.yaml` (racine de `manifests/`) : ajouter `agent-qa` aux `resources`.
 5. `shepod-profiles` : ajouter `qa` à `shepod.yaml`.
 6. Commit, puis relancer le core une fois le Secret `shepod-core` à jour : il lit la liste au démarrage seulement (`rollout restart deployment/shepod-core`).
