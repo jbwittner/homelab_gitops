@@ -18,6 +18,7 @@ Une ligne par composant ; Application ArgoCD `<comp>-<cluster-court>`. Versions 
 | Compte `argocd-manager` | boot | | ✓ | `kube-system` | — |
 | RBAC : comptes `hermes` et `shepod-agent-tyr` (lecture seule du cluster, pour Hermes et l'agent tyr) | infra | ✓ | ✓ | `hermes`, `shepod` | — |
 | OpenEBS LocalPV LVM | infra | ✓ | ✓ | `openebs` | — |
+| [KubeVirt et CDI](doc/kubevirt.md) | infra | | ✓ | `kubevirt`, `cdi` | — |
 | cert-manager (Let's Encrypt DNS-01) | infra | ✓ | ✓ | `cert-manager` | — |
 | External Secrets | infra | ✓ | ✓ | `external-secrets` | — |
 | Gateway `lan` (wildcard `*.lan`) | infra | ✓ `.80` | ✓ `.85` | `gateway` | — |
