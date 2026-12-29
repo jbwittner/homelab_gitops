@@ -1,0 +1,50 @@
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: shepod-agent-mimiron-github-app
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: shepod-agent-mimiron-github-app
+  data:
+    - secretKey: private-key.pem
+      remoteRef:
+        key: shepod/agent-mimiron
+        property: github_app_private_key
+---
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: GithubAccessToken
+metadata:
+  name: shepod-agent-mimiron-github
+spec:
+  appID: "6451079"
+  installID: "199030454"
+  repositories: [shepod]
+  permissions:
+    actions: read
+    contents: write
+    issues: write
+    pull_requests: write
+  auth:
+    privateKey:
+      secretRef:
+        name: shepod-agent-mimiron-github-app
+        key: private-key.pem
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: shepod-agent-mimiron-github-token
+spec:
+  refreshInterval: 30m
+  target:
+    name: shepod-agent-mimiron-github-token
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: GithubAccessToken
+          name: shepod-agent-mimiron-github
