@@ -12,6 +12,7 @@ L’Application `shepod-kalecgos` gère la VM `shepod-agent-mimiron` dans `shepo
 | Interface | MAC stable dans la VM pour que la configuration DHCP de cloud-init reste valable quand KubeVirt recrée le pod. Ne pas la réutiliser pour une autre VM |
 | DNS | Le conteneur de Mimiron interroge directement le Service `kube-dns` de Kalecgos. Si sa ClusterIP change, adapter `--dns` dans `start` |
 | Supervision | Métriques VM via KubeVirt, santé Docker sur `/livez` au port `SHEPOD_HTTP_PORT`, état de connexion dans Shepod |
+| Argo CD | KubeVirt transmet `argocd.argoproj.io/ignore-restart-policy` au pod `virt-launcher`. Argo CD tient ainsi compte de `Ready` malgré `restartPolicy: Never`. Vérifier séparément la disponibilité de Mimiron avec `/readyz` |
 | Données | Pas de sauvegarde Velero. Pousser les branches utiles. Ne jamais copier ou restaurer la session Codex |
 
 ## Avant fusion
