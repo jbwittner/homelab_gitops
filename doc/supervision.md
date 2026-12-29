@@ -76,6 +76,7 @@ Chaque composant déclare le sien ; Prometheus les prend tous (sélecteurs ouver
 | Velero | `ServiceMonitor` serveur (schedule vide réécrit en `manuel`) + `PodMonitor` node-agent | option `metrics` du chart, `components/velero/values.yaml` |
 | Relais SMTP | `ServiceMonitor` `smtp-relay-metrics` (postfix-exporter : file d'attente, envois, rejets) | option `metrics` du chart, `components/smtp-relay/values.yaml` |
 | CloudNativePG | `PodMonitor` opérateur ; chaque `Cluster` Postgres : `PodMonitor` dans son `manifests/` (`enablePodMonitor` déprécié) | option `monitoring` du chart, `components/cnpg/values.yaml` |
+| [Miniflux](miniflux.md) | `ServiceMonitor` sur `/metrics` avec authentification HTTP Basic | `clusters/bleu-kalecgos/miniflux/manifests/servicemonitor.yaml` |
 | Objets velero (Backup, PodVolumeBackup) | kube-state-metrics `customResourceState` : `velero_backup_object_*`, `velero_pvb_object_*` | `components/kube-prometheus-stack/values.yaml` |
 
 ## Dashboards custom

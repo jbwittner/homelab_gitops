@@ -1,0 +1,58 @@
+# miniflux tourne sur kalecgos : relais vers la Gateway de kalecgos (192.168.1.85, HTTPS), le
+# wildcard DNS *.lan envoyant tout sur malygos. Certificat de kalecgos (Let's Encrypt) vérifié
+# avec la racine ISRG Root X1 (isrg-root-x1.crt, ConfigMap via kustomization.yaml).
+apiVersion: v1
+kind: Service
+metadata:
+  name: miniflux
+spec:
+  ports:
+    - name: https
+      port: 443
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: miniflux
+  labels:
+    kubernetes.io/service-name: miniflux
+    endpointslice.kubernetes.io/managed-by: argocd
+addressType: IPv4
+ports:
+  - name: https
+    port: 443
+endpoints:
+  - addresses:
+      - 192.168.1.85
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: miniflux
+spec:
+  targetRefs:
+    - group: ""
+      kind: Service
+      name: miniflux
+  validation:
+    caCertificateRefs:
+      - group: ""
+        kind: ConfigMap
+        name: isrg-root-x1
+    # SNI et nom vérifié : couvert par le wildcard *.lan.wittner.tech de kalecgos
+    hostname: miniflux.lan.wittner.tech
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: miniflux
+spec:
+  parentRefs:
+    - name: lan
+      namespace: gateway
+  hostnames:
+    - miniflux.lan.wittner.tech
+  rules:
+    - backendRefs:
+        - name: miniflux
+          port: 443

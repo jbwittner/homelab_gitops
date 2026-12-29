@@ -1,0 +1,18 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: miniflux
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: miniflux
+  endpoints:
+    - port: http
+      path: /metrics
+      basicAuth:
+        username:
+          name: miniflux-metrics
+          key: METRICS_USERNAME
+        password:
+          name: miniflux-metrics
+          key: METRICS_PASSWORD

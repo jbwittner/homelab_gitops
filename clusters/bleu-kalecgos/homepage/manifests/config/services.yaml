@@ -186,6 +186,11 @@
         siteMonitor: https://bankwiz-dev.lan.wittner.tech/actuator/health
         description: API bankwiz, env dev (kalecgos)
         icon: mdi-bank
+    - Miniflux:
+        href: https://miniflux.lan.wittner.tech/
+        siteMonitor: https://miniflux.lan.wittner.tech/readiness
+        description: Lecteur de flux RSS et Atom (kalecgos)
+        icon: mdi-rss
     - n8n:
         href: https://n8n.lan.wittner.tech/
         siteMonitor: https://n8n.lan.wittner.tech/healthz
