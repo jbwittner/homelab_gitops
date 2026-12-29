@@ -3,7 +3,7 @@
 # Le disque porte la connexion ChatGPT (~/.codex) : ni copie, ni sauvegarde Velero, ni restauration
 # (jetons à usage unique) ; perdu, refaire la connexion (doc/shepod.md, « Agent Codex »).
 # Image dérivée de shepod-agent (kubectl, helm), publiée par shepod-profiles : son tag n'est pas celui
-# du core. Ligne image : Renovate, pas script/shepod-update.sh.
+# du core. Ligne image : Renovate ou script/shepod-update.sh.
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
